@@ -98,8 +98,6 @@ export interface CandidateKpiStats {
   availableNow: number;
   withVideo: number;
   withResume: number;
-  aiEngineers: number;
-  mobileAndArchs: number;
 }
 
 export interface CandidateStageStats {

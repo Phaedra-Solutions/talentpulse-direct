@@ -28,15 +28,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function TermsOfUsePage() {
-  const lastUpdated = 'November 3, 2026';
+  const lastUpdated = 'November 25, 2026';
 
   const schemaJson = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     'headline': 'TalentPulse Direct Commercial Terms of Use',
-    'description': 'Commercial terms governing contractual placements, 4-hour timezone overlap guarantee, 2-week risk-free trial, and intellectual property assignment.',
+    'description': 'Commercial terms governing contractual placements, 4-hour timezone overlap guarantee, 2-week risk-free trial, candidate self-service rules, and intellectual property assignment.',
     'datePublished': '2026-11-03',
-    'dateModified': '2026-11-03',
+    'dateModified': '2026-11-25',
     'author': {
       '@type': 'Organization',
       'name': 'TalentPulse Global Technologies Inc.',
@@ -227,7 +227,7 @@ export default function TermsOfUsePage() {
                 These Commercial Terms of Use (&quot;Terms&quot;, &quot;Agreement&quot;) constitute a legally binding agreement between <strong>TalentPulse Global Technologies Inc.</strong> (&quot;TalentPulse&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;), operated in partnership with <strong>Phaedra Solutions</strong>, and you, whether personally or on behalf of an enterprise entity (&quot;User&quot;, &quot;Candidate&quot;, or &quot;Client&quot;).
               </p>
               <div className="bg-[#F8F7F4] border-2 border-[#111113] p-4 font-mono text-xs space-y-1">
-                <div>By submitting an application (<code className="font-bold">/apply</code>), submitting a hire request (<code className="font-bold">/hire</code>), or accessing the platform, you affirmatively accept and agree to all provisions herein.</div>
+                <div>By submitting a candidate application (<code className="font-bold">/apply</code>), updating a profile (<code className="font-bold">/candidate/update</code>), submitting a hire request (<code className="font-bold">/hire</code>), or accessing the platform, you affirmatively accept and agree to all provisions herein.</div>
               </div>
             </section>
 
@@ -270,8 +270,9 @@ export default function TermsOfUsePage() {
                 3. Terms Governing Candidates &amp; Applicants
               </h2>
               <ul className="list-disc pl-5 font-sans text-sm text-[#111113]/80 space-y-2">
-                <li><strong>Truthful Representation:</strong> Candidates warrant that all credentials, employment history, portfolios, and skills submitted are completely accurate. Falsifying experience results in immediate and permanent disqualification.</li>
-                <li><strong>Independent Contractor Status:</strong> Candidates operate as independent professionals and are solely responsible for local tax filings, registrations, and withholdings.</li>
+                <li><strong>Truthful Representation &amp; Artifacts:</strong> Candidates warrant that all credentials, portfolios, resume documents (<code className="font-mono bg-zinc-100 px-1">.pdf</code>, <code className="font-mono bg-zinc-100 px-1">.doc</code>, <code className="font-mono bg-zinc-100 px-1">.docx</code>, max 10 MB), voluntary video pitches, and skills submitted are completely accurate and free of malware. Falsifying experience results in immediate disqualification or archival.</li>
+                <li><strong>Single-Profile Integrity &amp; OTP Updates:</strong> Candidates may maintain only one active profile per registered email address or international telephone number. Returning candidates must update availability, timezone overlap, and replacement resumes exclusively through the Email OTP-verified <code className="font-mono bg-zinc-100 px-1">/candidate/update</code> portal.</li>
+                <li><strong>Independent Contractor Status:</strong> Candidates operate on an exclusive contractual/project-based basis as independent professionals and are solely responsible for local tax filings, registrations, and withholdings.</li>
                 <li><strong>Client Confidentiality:</strong> Candidates covenant to safeguard all client code repositories, architectures, and proprietary business roadmaps under strict non-disclosure obligations.</li>
               </ul>
             </section>
@@ -285,7 +286,7 @@ export default function TermsOfUsePage() {
                 4. Terms Governing Clients &amp; Enterprise Procurement
               </h2>
               <p className="font-sans text-sm text-[#111113]/80 leading-relaxed">
-                Clients agree to compensate TalentPulse for active candidate hours at the mutually agreed-upon hourly or monthly rate set forth in the definitive Statement of Work (SOW). Invoices are billed in United States Dollars (USD) bi-weekly or monthly and are payable upon receipt or net-15 days.
+                Clients submitting requests through <code className="font-mono bg-zinc-100 px-1">/hire</code> warrant that company details, corporate contact information, budget bands, and plain-text technical scopes are genuine and submitted on behalf of an authorized organization (within platform input formatting rules, excluding HTML/script code or automated spam). Our coordinators coordinate directly offline within 24–48 business hours. Clients agree to compensate TalentPulse for active candidate hours at the mutually agreed-upon hourly or monthly rate set forth in the definitive Statement of Work (SOW), billed in United States Dollars (USD) bi-weekly or monthly and payable upon receipt or net-15 days.
               </p>
             </section>
 
@@ -340,7 +341,7 @@ export default function TermsOfUsePage() {
                 7. Prohibited Misuse &amp; System Abuse
               </h2>
               <p className="font-sans text-sm text-[#111113]/80 leading-relaxed">
-                Users are strictly prohibited from scraping candidate directories, attempting to breach PBKDF2 authentication gateways, sharing administrator invite credentials, or uploading corrupted or malicious files to intake forms.
+                Users are strictly prohibited from scraping or enumerating candidate records, probing duplicate-check or OTP endpoints, attempting to bypass PBKDF2 authentication, RBAC controls, or PostgreSQL RLS policies, sharing administrator invite links or session tokens, injecting HTML/script markup or automated spam into forms, or uploading corrupted or malicious files.
               </p>
             </section>
 
@@ -422,7 +423,7 @@ export default function TermsOfUsePage() {
           <div className="flex items-center gap-3">
             <span className="font-syne font-bold text-sm">TALENTPULSE DIRECT</span>
             <span className="text-[#111113]/40">|</span>
-            <span className="text-[#111113]/70">Commercial Terms v1.4</span>
+            <span className="text-[#111113]/70">Commercial Terms v1.5</span>
           </div>
 
           <div className="flex items-center gap-6">

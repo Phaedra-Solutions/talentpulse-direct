@@ -16,10 +16,11 @@ All contributors and participants are expected to follow our [Code of Conduct](C
 
 ### 1. Prerequisites
 Ensure you have the following installed locally:
-- **Node.js**: v18.17+ or v20+ (recommended)
+- **Node.js**: v22+ (LTS recommended)
 - **Package Manager**: `npm` (v9+), `pnpm`, or `bun`
 - **Git**: v2.30+
-- **Supabase Account / CLI**: Local Docker-based Supabase or a free cloud project
+- **Supabase Account / CLI**: Local Docker-based Supabase or a cloud project
+- **DigitalOcean Spaces**: Bucket & Spaces Access Key pair for private resume storage
 
 ### 2. Fork and Clone
 ```bash
@@ -39,19 +40,25 @@ cp .env.example .env.local
 
 Fill in your configuration:
 ```env
-# Gemini AI
-GEMINI_API_KEY="your-gemini-api-key"
-
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_pub_..."
 SUPABASE_SECRET_KEY="sb_sec_..."
+
+# Signing Secret
+JWT_SECRET="your-32-byte-random-secret"
+
+# DigitalOcean Spaces (Private Resume Vault)
+DO_SPACES_ENDPOINT="https://sgp1.digitaloceanspaces.com"
+DO_SPACES_REGION="sgp1"
+DO_SPACES_BUCKET="your-spaces-bucket"
+DO_SPACES_KEY="your-spaces-access-key"
+DO_SPACES_SECRET="your-spaces-secret-key"
 ```
 
 ### 4. Database Setup
-Execute the complete schema and seed data in your Supabase SQL Editor:
-- Load `/schema.sql` into your Supabase SQL editor and execute.
-- (Optional) Seed realistic candidates using `/supabase/seed.sql`.
+Execute the complete schema or incremental migrations in your Supabase SQL Editor:
+- Load `/schema.sql` into your Supabase SQL editor and execute (or apply ordered migrations under `/supabase/migrations/`).
 
 ### 5. Start the Development Server
 ```bash
@@ -75,7 +82,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 When introducing or modifying candidate, client, or user-facing forms:
 - **Affirmative Dual Consent**: Forms collecting personal data or service inquiries (e.g., `/apply`, `/hire`) **MUST** require distinct, unbundled, non-pre-ticked checkboxes for both the **Terms of Use** (`/terms`) and the **Privacy Policy** (`/privacy`), complying with EU/UK GDPR (Art. 7 & Recital 32), California CCPA/CPRA, and Canadian PIPEDA.
 - **PII & Data Minimization**: Only collect data strictly required for talent matching or enterprise hiring. Review `docs/PRIVACY_POLICY.md` for compliant data categories.
-- **Access Control & Route Protection**: Any new routes, actions, or API endpoints handling candidate resumes, client contracts, or administrative actions **MUST** enforce the role clearance tier specified in `docs/PERMISSIONS_MATRIX.md` via `verifyAdminToken()`, returning `401 Unauthorized` or `403 Forbidden` for unauthenticated requests.
+- **Access Control & Route Protection**: Any new routes, actions, or API endpoints handling candidate resumes, client contracts, or administrative actions **MUST** enforce the role clearance tier specified in `docs/PERMISSIONS_MATRIX.md` via `requireAdminAuth()` from `lib/auth/server-auth.ts`, returning `401 Unauthorized` or `403 Forbidden` for unauthorized requests.
 - **System Documentation**: Refer to the governance documentation suite in `/docs`:
   - [`docs/FEATURES.md`](docs/FEATURES.md) — Feature architecture & system specifications.
   - [`docs/PERMISSIONS_MATRIX.md`](docs/PERMISSIONS_MATRIX.md) — 5-tier RBAC clearance and endpoint rules.

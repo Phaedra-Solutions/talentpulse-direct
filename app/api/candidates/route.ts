@@ -227,24 +227,30 @@ function applyCandidateFilters(
     query = query.eq('availability_status', availabilityStatus);
   }
 
+  const notNoteRejectedOr = 'internal_notes.is.null,internal_notes.not.ilike.%[Stage: rejected]%';
+
   if (useLegacyStageFallback) {
     if (pipelineStage === 'rejected') {
       query = query.ilike('internal_notes', '%[Stage: rejected]%');
     } else if (pipelineStage && pipelineStage !== 'all') {
       query = query
         .eq('pipeline_stage', pipelineStage)
-        .or('internal_notes.is.null,internal_notes.not.ilike.%[Stage: rejected]%');
+        .or(notNoteRejectedOr);
     } else {
-      query = query.or('internal_notes.is.null,internal_notes.not.ilike.%[Stage: rejected]%');
+      query = query.or(notNoteRejectedOr);
     }
   } else {
     if (pipelineStage === 'rejected') {
-      query = query.eq('pipeline_stage', 'rejected');
+      query = query.or('pipeline_stage.eq.rejected,internal_notes.ilike.%[Stage: rejected]%');
     } else if (pipelineStage && pipelineStage !== 'all') {
-      query = query.eq('pipeline_stage', pipelineStage);
+      query = query
+        .eq('pipeline_stage', pipelineStage)
+        .or(notNoteRejectedOr);
     } else {
-      // By default, exclude rejected / archived candidates from active listing
-      query = query.neq('pipeline_stage', 'rejected');
+      // By default, exclude rejected / archived candidates (enum OR legacy note-tagged) from active listing
+      query = query
+        .neq('pipeline_stage', 'rejected')
+        .or(notNoteRejectedOr);
     }
   }
 
@@ -415,16 +421,15 @@ export async function GET(req: NextRequest) {
         matchedTechNames,
       };
 
-      // Helper for active KPI & stage counts using head:true (0 rows transferred, excluding rejected/archived)
+      // Helper for active KPI & stage counts using head:true (0 rows transferred, strictly excluding rejected/archived)
       const fetchDashboardStats = async () => {
+        const notNoteRejectedOr = 'internal_notes.is.null,internal_notes.not.ilike.%[Stage: rejected]%';
+
         const [
           totalRes,
           availRes,
           videoRes,
           resumeRes,
-          aiRes,
-          mobileRes,
-          archRes,
           newRes,
           vettedRes,
           interviewingRes,
@@ -432,50 +437,45 @@ export async function GET(req: NextRequest) {
           onHoldRes,
           rejectedRes,
         ] = await Promise.all([
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').eq('availability_status', 'available_now'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').not('video_pitch_url', 'is', null).neq('video_pitch_url', ''),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').not('resume_url', 'is', null).neq('resume_url', ''),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').eq('primary_role', 'ai_engineer'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').or('primary_role.eq.mobile_app_developer,internal_notes.ilike.%[Role: mobile_app_developer]%'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).neq('pipeline_stage', 'rejected').or('primary_role.eq.solutions_architect,internal_notes.ilike.%[Role: solutions_architect]%'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'new'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'vetted'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'interviewing'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'assigned'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'on_hold'),
-          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'rejected'),
+          supabase.from('candidates').select('id', { count: 'exact' }).neq('pipeline_stage', 'rejected').or(notNoteRejectedOr).limit(1),
+          supabase.from('candidates').select('id', { count: 'exact' }).neq('pipeline_stage', 'rejected').eq('availability_status', 'available_now').or(notNoteRejectedOr).limit(1),
+          supabase.from('candidates').select('id', { count: 'exact' }).neq('pipeline_stage', 'rejected').not('video_pitch_url', 'is', null).neq('video_pitch_url', '').or(notNoteRejectedOr).limit(1),
+          supabase.from('candidates').select('id', { count: 'exact' }).neq('pipeline_stage', 'rejected').not('resume_url', 'is', null).neq('resume_url', '').or(notNoteRejectedOr).limit(1),
+          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'new').or(notNoteRejectedOr),
+          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'vetted').or(notNoteRejectedOr),
+          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'interviewing').or(notNoteRejectedOr),
+          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'assigned').or(notNoteRejectedOr),
+          supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('pipeline_stage', 'on_hold').or(notNoteRejectedOr),
+          supabase.from('candidates').select('id', { count: 'exact' }).or('pipeline_stage.eq.rejected,internal_notes.ilike.%[Stage: rejected]%').limit(1),
         ]);
 
+        const newCount = newRes.count || 0;
+        const vettedCount = vettedRes.count || 0;
+        const interviewingCount = interviewingRes.count || 0;
+        const assignedCount = assignedRes.count || 0;
+        const onHoldCount = onHoldRes.count || 0;
+        const activeTotalCount = newCount + vettedCount + interviewingCount + assignedCount + onHoldCount;
+
         // Graceful fallback if enum migration has not been run yet on DB
-        if (isMissingRejectedEnumError(totalRes.error) || isMissingRejectedEnumError(rejectedRes.error)) {
-          const fallbackNotRejected = 'internal_notes.is.null,internal_notes.not.ilike.%[Stage: rejected]%';
+        if (
+          isMissingRejectedEnumError(totalRes.error) ||
+          isMissingRejectedEnumError(rejectedRes.error) ||
+          (rejectedRes.error && rejectedRes.count === null) ||
+          (totalRes.error && totalRes.count === null)
+        ) {
           const [
             fTotal,
             fAvail,
             fVideo,
             fResume,
-            fAi,
-            fMobile,
-            fArch,
             fRejected,
           ] = await Promise.all([
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).or(fallbackNotRejected),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('availability_status', 'available_now').or(fallbackNotRejected),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).not('video_pitch_url', 'is', null).neq('video_pitch_url', '').or(fallbackNotRejected),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).not('resume_url', 'is', null).neq('resume_url', '').or(fallbackNotRejected),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('primary_role', 'ai_engineer').or(fallbackNotRejected),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).or('primary_role.eq.mobile_app_developer,internal_notes.ilike.%[Role: mobile_app_developer]%'),
-            supabase.from('candidates').select('id', { count: 'exact', head: true }).or('primary_role.eq.solutions_architect,internal_notes.ilike.%[Role: solutions_architect]%'),
+            supabase.from('candidates').select('id', { count: 'exact', head: true }).or(notNoteRejectedOr),
+            supabase.from('candidates').select('id', { count: 'exact', head: true }).eq('availability_status', 'available_now').or(notNoteRejectedOr),
+            supabase.from('candidates').select('id', { count: 'exact', head: true }).not('video_pitch_url', 'is', null).neq('video_pitch_url', '').or(notNoteRejectedOr),
+            supabase.from('candidates').select('id', { count: 'exact', head: true }).not('resume_url', 'is', null).neq('resume_url', '').or(notNoteRejectedOr),
             supabase.from('candidates').select('id', { count: 'exact', head: true }).ilike('internal_notes', '%[Stage: rejected]%'),
           ]);
-
-          const rejectedCount = fRejected.count || 0;
-          const newCount = newRes.count || 0;
-          const vettedCount = vettedRes.count || 0;
-          const interviewingCount = interviewingRes.count || 0;
-          const assignedCount = assignedRes.count || 0;
-          const onHoldCount = Math.max(0, (onHoldRes.count || 0) - rejectedCount);
 
           return {
             stats: {
@@ -483,27 +483,18 @@ export async function GET(req: NextRequest) {
               availableNow: fAvail.count || 0,
               withVideo: fVideo.count || 0,
               withResume: fResume.count || 0,
-              aiEngineers: fAi.count || 0,
-              mobileAndArchs: (fMobile.count || 0) + (fArch.count || 0),
             },
             stageStats: {
-              activeTotal: newCount + vettedCount + interviewingCount + assignedCount + onHoldCount,
+              activeTotal: activeTotalCount,
               new: newCount,
               vetted: vettedCount,
               interviewing: interviewingCount,
               assigned: assignedCount,
               on_hold: onHoldCount,
-              rejected: rejectedCount,
+              rejected: fRejected.count || 0,
             },
           };
         }
-
-        const newCount = newRes.count || 0;
-        const vettedCount = vettedRes.count || 0;
-        const interviewingCount = interviewingRes.count || 0;
-        const assignedCount = assignedRes.count || 0;
-        const onHoldCount = onHoldRes.count || 0;
-        const rejectedCount = rejectedRes.count || 0;
 
         return {
           stats: {
@@ -511,17 +502,15 @@ export async function GET(req: NextRequest) {
             availableNow: availRes.count || 0,
             withVideo: videoRes.count || 0,
             withResume: resumeRes.count || 0,
-            aiEngineers: aiRes.count || 0,
-            mobileAndArchs: (mobileRes.count || 0) + (archRes.count || 0),
           },
           stageStats: {
-            activeTotal: newCount + vettedCount + interviewingCount + assignedCount + onHoldCount,
+            activeTotal: activeTotalCount,
             new: newCount,
             vetted: vettedCount,
             interviewing: interviewingCount,
             assigned: assignedCount,
             on_hold: onHoldCount,
-            rejected: rejectedCount,
+            rejected: rejectedRes.count || 0,
           },
         };
       };
@@ -665,7 +654,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Fallback demo dataset ONLY when Supabase is not configured
-  let candidates = [...INITIAL_MOCK_CANDIDATES];
+  let candidates = INITIAL_MOCK_CANDIDATES.map(fromDbCandidate);
   if (primaryRole && primaryRole !== 'all') {
     candidates = candidates.filter((c) => c.primary_role === primaryRole);
   }
@@ -726,28 +715,25 @@ export async function GET(req: NextRequest) {
   }
 
   const total = candidates.length;
-  const activeMockCandidates = INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage !== 'rejected');
+  const normalizedMockPool = INITIAL_MOCK_CANDIDATES.map(fromDbCandidate);
+  const activeMockCandidates = normalizedMockPool.filter((c) => c.pipeline_stage !== 'rejected');
   const stats = includeStats
     ? {
         total: activeMockCandidates.length,
         availableNow: activeMockCandidates.filter((c) => c.availability_status === 'available_now').length,
         withVideo: activeMockCandidates.filter((c) => Boolean(c.video_pitch_url?.trim())).length,
         withResume: activeMockCandidates.filter((c) => Boolean(c.resume_url?.trim())).length,
-        aiEngineers: activeMockCandidates.filter((c) => c.primary_role === 'ai_engineer').length,
-        mobileAndArchs: activeMockCandidates.filter(
-          (c) => c.primary_role === 'mobile_app_developer' || c.primary_role === 'solutions_architect'
-        ).length,
       }
     : undefined;
   const stageStats = includeStats
     ? {
         activeTotal: activeMockCandidates.length,
-        new: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'new').length,
-        vetted: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'vetted').length,
-        interviewing: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'interviewing').length,
-        assigned: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'assigned').length,
-        on_hold: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'on_hold').length,
-        rejected: INITIAL_MOCK_CANDIDATES.filter((c) => c.pipeline_stage === 'rejected').length,
+        new: normalizedMockPool.filter((c) => c.pipeline_stage === 'new').length,
+        vetted: normalizedMockPool.filter((c) => c.pipeline_stage === 'vetted').length,
+        interviewing: normalizedMockPool.filter((c) => c.pipeline_stage === 'interviewing').length,
+        assigned: normalizedMockPool.filter((c) => c.pipeline_stage === 'assigned').length,
+        on_hold: normalizedMockPool.filter((c) => c.pipeline_stage === 'on_hold').length,
+        rejected: normalizedMockPool.filter((c) => c.pipeline_stage === 'rejected').length,
       }
     : undefined;
 

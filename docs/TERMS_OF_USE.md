@@ -1,7 +1,7 @@
 # TalentPulse Direct — Commercial Terms of Use
 
 **Effective Date:** November 3, 2026  
-**Last Revised:** November 3, 2026  
+**Last Revised:** November 25, 2026  
 **Document Status:** Legally Binding Commercial Agreement  
 
 ---
@@ -37,13 +37,13 @@ TalentPulse Direct is an elite recruitment and contractual staffing platform con
 
 By applying to or maintaining an active profile on the Platform, Candidates represent, warrant, and covenant:
 
-### 3.1 Truthful & Accurate Representation
-*   All information provided in your application—including technical stack experience, years of engineering experience, education, portfolio links, GitHub repositories, and previous employment—is truthful, accurate, and current.
-*   Misrepresenting skills, presenting third-party code as your own, or falsifying employment history constitutes immediate grounds for permanent disqualification and blacklisting from our global talent roster.
+### 3.1 Truthful & Accurate Representation & Artifacts
+*   All information provided in your application (`/apply`) or profile updates (`/candidate/update`)—including technical stack experience, portfolio links, GitHub repositories, written pitch, and uploaded resume files (`.pdf`, `.doc`, `.docx` up to 10 MB)—must be truthful, accurate, current, and free of malware.
+*   Misrepresenting skills, presenting third-party code as your own, or falsifying credentials constitutes grounds for immediate disqualification or archival (`Rejected / Archived`) from our global talent roster.
 
-### 3.2 Professional Conduct & Video Verification
-*   Candidates agree to participate in our 4-stage evaluation process, including live technical problem solving, distributed architecture discussions, and spoken English communication assessments.
-*   Voluntary video pitches (Loom / YouTube) must adhere to professional workplace decorum and must not contain inappropriate, harassing, or copyrighted material.
+### 3.2 Single-Profile Integrity & OTP Self-Service
+*   Candidates may maintain only one active profile per email address or international phone number. Returning candidates are prevented from submitting duplicate applications on `/apply` and must update availability, timezone overlap, and replacement resumes exclusively via the Email OTP-verified `/candidate/update` portal.
+*   Candidates agree to participate in technical vetting, artifact/pitch review, and spoken English communication assessments (`C2` / `C1` / `B2`). Voluntary video pitches (Loom / YouTube / Vimeo / Drive) must adhere to professional workplace decorum.
 
 ### 3.3 Independent Contractor Status
 *   Candidates acknowledge and agree that enrollment in the TalentPulse talent pool does not create an employer-employee, agency, joint venture, or partnership relationship with TalentPulse.
@@ -60,7 +60,7 @@ By applying to or maintaining an active profile on the Platform, Candidates repr
 By submitting a hire request (`/hire`) or engaging talent through TalentPulse, Clients represent, warrant, and covenant:
 
 ### 4.1 Accurate Project Scopes & Budgeting
-*   Clients agree to provide accurate technical requirements, project scopes, expected hourly/monthly budget ranges, and realistic start timelines to facilitate effective matching.
+*   Clients agree to submit genuine business contact information, expected hourly/monthly budget ranges, target start timelines, and plain-text technical scopes (free of HTML/script markup or automated spam submissions) so coordinators can respond offline within 24–48 business hours.
 
 ### 4.2 Rates, Invoicing & Commercial Compensation
 *   Clients agree to pay the mutually agreed-upon hourly or monthly rate for active candidate engagements.
@@ -89,11 +89,11 @@ To protect the integrity of the TalentPulse talent matching investment:
 ## 6. Prohibited Activities & Platform Misuse
 
 You may not access or use the Platform for any purpose other than that for which we make it available. Prohibited activities include:
-1.  **System Probing & Scraping:** Systematically retrieving candidate records, phone numbers, or corporate emails via automated bots, scrapers, or crawlers without express written permission.
-2.  **Security Tampering:** Attempting to bypass, disable, or interfere with security features, PBKDF2 authentication mechanisms, or role-based permission gates.
+1.  **System Probing & Scraping:** Systematically querying or attempting to enumerate candidate records, duplicate-check endpoints (`/api/candidates/check-exists`), or OTP verification endpoints via automated bots, scrapers, or crawlers.
+2.  **Security Tampering:** Attempting to bypass, disable, or interfere with security features, PBKDF2 authentication mechanisms, Email OTP JWT checks, PostgreSQL RLS policies, or role-based permission gates.
 3.  **Credential Sharing:** Sharing administrative session tokens or invite links with unauthorized third parties.
-4.  **Malicious Code Injection:** Uploading resumes or files infected with viruses, trojans, ransomware, or malicious macros.
-5.  **Defamation & Harassment:** Submitting offensive, defamatory, racist, or abusive content in pitches, hire requests, or recruiter chat logs.
+4.  **Malicious Code & Markup Injection:** Uploading resumes or files infected with viruses, trojans, or malicious macros, or injecting HTML/script tags or automated gibberish into intake forms.
+5.  **Defamation & Harassment:** Submitting offensive, defamatory, racist, or abusive content in pitches, hire requests, or notes.
 
 ---
 

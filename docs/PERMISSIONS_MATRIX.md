@@ -1,6 +1,6 @@
 # TalentPulse Direct — Role-Based Permissions & Access Control Matrix
 
-**Version:** 1.6.0  
+**Version:** 1.7.0  
 **Effective Date:** November 2026  
 **Document Status:** Security & Authorization Standard  
 
@@ -14,7 +14,7 @@ Legacy role aliases (`admin` → `super_admin`; `recruiter` / `hr_lead` → pipe
 
 | Role Identifier | Role Display Title | Clearance Level | Primary Responsibilities & Scope |
 | :--- | :--- | :---: | :--- |
-| `anonymous` | **Anonymous / Public User** | **Tier 0** | Website visitors, prospective clients, and applicants. Can browse `/` and `/roles/[slug]`, view PII-redacted candidate showcases, submit candidate applications (`/apply`), and submit client hire requests (`/hire`). |
+| `anonymous` | **Anonymous / Public User** | **Tier 0** | Website visitors, prospective clients, and applicants. Can browse engineering specialization tracks and FAQs (`/` and `/roles/[slug]`), submit candidate applications (`/apply`), and submit client hire requests (`/hire`). Forbidden from listing candidate directories (`403`). |
 | `candidate` | **Candidate User** | **Tier 1** | Verified profile owners authenticating via OTP on `/candidate/update`. May update their own availability, timezone overlap, portfolio links, and resume object. Forbidden from accessing admin dashboards or other candidates' records. |
 | `sales_executive` | **Sales Executive** | **Tier 2** | Account managers and client-facing recruiters. Authorized for the candidate pipeline (`/admin/dashboard`) and customer hire requests (`/admin/hire-requests`). **Forbidden** from bulk candidate exports (`.xlsx`/`.csv`), roles/tech administration (`/admin/roles`), admin user management (`/admin/users`), and SEO settings (`/admin/seo`). |
 | `hr_executive` | **HR Executive** | **Tier 2** | Technical recruiters and talent acquisition leads. Authorized for the candidate pipeline (`/admin/dashboard`), bulk candidate exports (`.xlsx`/`.csv`), and engineering tracks/technology moderation (`/admin/roles`). **Forbidden** from client hire requests (`/admin/hire-requests`), admin user management (`/admin/users`), and SEO settings (`/admin/seo`). |
@@ -26,7 +26,7 @@ Legacy role aliases (`admin` → `super_admin`; `recruiter` / `hr_lead` → pipe
 
 | Route Path | Description | Anonymous | Candidate | Sales Exec | HR Exec | Super Admin |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `/` | Landing Page & Sanitized Talent Showcase | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** |
+| `/` | Landing Page & Engineering Tracks Overview | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** |
 | `/roles/[slug]` | Engineering Track Showcase Page | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** |
 | `/apply` | Candidate Application Portal | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** |
 | `/hire` | Client Hire Request Form | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** | ✅ **Allowed** |
@@ -48,16 +48,18 @@ Legacy role aliases (`admin` → `super_admin`; `recruiter` / `hr_lead` → pipe
 
 | Operation / Capability | Anonymous | Candidate User | Sales Exec | HR Exec | Super Admin |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Submit New Candidate Application** | ✅ Yes | ⚠️ Duplicate Email Check | ✅ Yes | ✅ Yes | ✅ Yes |
+| **Submit New Candidate Application** | ✅ Yes | ⚠️ Blocks Existing Email/Phone (`409`) | ✅ Yes | ✅ Yes | ✅ Yes |
 | **Submit Customer Hire Request** | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes |
-| **View Candidate Phone & Email** | ❌ Redacted | ⚠️ Own Record Only | ✅ Full Access | ✅ Full Access | ✅ Full Access |
+| **List Candidate Directory / View PII** | ❌ `403 Forbidden` | ⚠️ Own Record Only *(OTP JWT)* | ✅ Full Access | ✅ Full Access | ✅ Full Access |
 | **View / Stream Private Candidate Resume** | ❌ `403 Forbidden` | ✅ Own Record Only | ✅ Full Access | ✅ Full Access | ✅ Full Access |
 | **Update Own Availability, Overlap & Resume** | ❌ No | ✅ Yes *(OTP Gated)* | ❌ No | ❌ No | ✅ Admin Override |
-| **Edit Candidate Pipeline Stage & Notes** | ❌ No | ❌ No | ✅ Yes | ✅ Yes | ✅ Yes |
+| **Edit Candidate Pipeline Stage & Notes** *(incl. `Rejected / Archived`)* | ❌ No | ❌ No | ✅ Yes | ✅ Yes | ✅ Yes |
 | **Export Candidates to Excel (`.xlsx`) / CSV** | ❌ No | ❌ No | ❌ **Forbidden** | ✅ **Authorized** | ✅ **Authorized** |
 | **View, Update & Delete Client Hire Requests** | ❌ No | ❌ No | ✅ Yes | ❌ Forbidden | ✅ Yes |
 | **Export Client Hire Requests (CSV UI)** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 | **Manage Engineering Tracks & Tech Queue** | ❌ No | ❌ No | ❌ Forbidden | ✅ Yes | ✅ Yes |
+| **Configure DigitalOcean Spaces Resume Storage** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
+| **Trigger Legacy Resume Migration Batches** | ❌ No | ❌ No | ⚠️ *API Only* | ⚠️ *API Only* | ✅ **Authorized** *(UI & API)* |
 | **Manage Admin Users & Invite Links** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 | **Manage Global & Page SEO / Crawlers** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 
@@ -69,22 +71,26 @@ Server-side route handlers enforce `requireAdminAuth(req, permissionCheck)` from
 
 | Endpoint Route | HTTP Method | Permission Helper / Rule | Unauthenticated | Unauthorized Role | Authorized Success |
 | :--- | :---: | :--- | :---: | :---: | :---: |
-| `/api/candidates` | `GET` | Public PII-Redacted / Verified Candidate Own Record *(Bearer JWT)* / Admin Full | `200` *(Redacted)* | N/A | `200` *(Own Record / Full PII)* |
-| `/api/candidates` | `POST` | Public Intake Application *(blocks existing email/phone with `409`; DO Spaces required)* | `201 Created` | N/A | `201 Created` |
-| `/api/candidates/check-exists` | `POST` | Public Step 1 Uniqueness Check *(returns `{ exists, matchedBy }` only; zero PII)* | `200 OK` | N/A | `200 OK` |
+| `/api/candidates` | `GET` | Directory requires `canAccessCandidatePipeline`; `?email=` allows Pre-OTP Phone/Resume/Notes-Redacted lookup or Verified Candidate `Bearer JWT` *(excludes `rejected` by default)* | `403` *(Directory)* / `200` *(?email= Redacted)* | `403 Forbidden` *(Directory)* | `200` *(Own Record / Admin Full PII)* |
+| `/api/candidates` | `POST` | Public Intake Application *(blocks existing email or international phone with `409`; DO Spaces required)* | `201 Created` | N/A | `201 Created` |
+| `/api/candidates/check-exists` | `POST` | Public Step 1 Uniqueness Check *(country-code-aware phone + email; returns `{ exists, matchedBy }` only; zero PII)* | `200 OK` | N/A | `200 OK` |
 | `/api/candidates` | `PATCH` | `canAccessCandidatePipeline` or Verified Supabase Candidate Email JWT | `401 Unauthorized` | `403 Forbidden` | `200 OK` |
-| `/api/candidates/[id]` | `GET` / `PATCH` | `canAccessCandidatePipeline` | `401 Unauthorized` | `403 Forbidden` | `200 OK` |
+| `/api/candidates/[id]` | `GET` / `PATCH` | `canAccessCandidatePipeline` *(Zod `candidateStagePatchSchema` incl. `rejected`)* | `401 Unauthorized` | `403 Forbidden` | `200 OK` |
 | `/api/candidates/resume` | `GET` | Admin Session, Candidate Owner Email, Query Token, or Internal Referer | `403 Forbidden` | `403 Forbidden` | `200 OK` *(`no-store` stream)* |
-| `/api/hire-requests` | `GET` | `canAccessHireRequests` *(paginated summary & `?export=true`)* | `401 Unauthorized` | `403 Forbidden` *(HR)* | `200 OK` *(Sales, Super)* |
-| `/api/hire-requests` | `POST` | Public Client Hire Intake *(Zod limits enforced)* | `201 Created` | N/A | `201 Created` |
-| `/api/hire-requests/[id]` | `GET` / `PATCH` / `DELETE` | `canAccessHireRequests` *(dossier hydration, update, delete)* | `401 Unauthorized` | `403 Forbidden` *(HR)* | `200 OK` *(Sales, Super)* |
+| `/api/hire-requests` | `GET` | `canAccessHireRequests` *(defaults to active statuses excluding `closed`; `?export=true` allowed for Sales/Super at API, UI export gated to Super)* | `401 Unauthorized` | `403 Forbidden` *(HR)* | `200 OK` *(Sales, Super)* |
+| `/api/hire-requests` | `POST` | Public Client Hire Intake *(shared Zod limits & anti-gibberish guards)* | `201 Created` | N/A | `201 Created` |
+| `/api/hire-requests/[id]` | `GET` / `PATCH` / `DELETE` | `canAccessHireRequests` *(dossier hydration, Zod `hireRequestPatchSchema`, delete)* | `401 Unauthorized` | `403 Forbidden` *(HR)* | `200 OK` *(Sales, Super)* |
 | `/api/roles` | `GET` | Public Open Tracks / Admin All *(paginated & summary modes)* | `200` *(Open Only)* | `200` *(Open Only)* | `200` *(All)* |
 | `/api/roles` / `/api/roles/[id]` | `POST` / `PUT` / `DELETE` | `canManageRolesAndTech` | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200` / `201` |
-| `/api/technologies` | `GET` / `POST` | Public Approved / Admin All; Open Submission *(canonical + typo dedup)* | `200` / `201` | N/A | `200` / `201` |
+| `/api/technologies` | `GET` / `POST` | Public Approved / Admin All (`GET`); Open Submission with canonical + typo dedup (`POST`) | `200` / `201` | N/A | `200` / `201` |
+| `/api/technologies` | `PATCH` / `DELETE` | `canManageRolesAndTech` *(bulk approve/reject/delete technologies)* | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
 | `/api/technologies/[id]` | `PUT` / `DELETE` | `canManageRolesAndTech` | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
 | `/api/technologies/merge` | `POST` | `canManageRolesAndTech` *(merge duplicate techs into target)* | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
+| `/api/admin/roles-tech-stats` | `GET` | `canManageRolesAndTech` *(lightweight role & technology counts)* | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
+| `/api/admin/storage-config` | `GET` / `POST` | `canManageAdminUsers` *(DigitalOcean Spaces config & connection test)* | `401 Unauthorized` | `403 Forbidden` *(Sales, HR)* | `200 OK` *(Super)* |
+| `/api/admin/migrate-resumes` | `GET` / `POST` | `canAccessCandidatePipeline` *(batched DO Spaces resume migration; UI gated to `canManageAdminUsers`)* | `401 Unauthorized` | `403 Forbidden` | `200 OK` |
 | `/api/admin/users` | `GET` / `POST` / `PATCH` / `DELETE` | `canManageAdminUsers` | `401 Unauthorized` | `403 Forbidden` | `200` / `201` *(Super)* |
-| `/api/admin/seo` & `/api/admin/seo/pages` | `GET` / `POST` / `DELETE` | `canManageSeo` | `401 Unauthorized` | `403 Forbidden` | `200 OK` *(Super)* |
+| `/api/admin/seo` | `GET` / `POST` | `canManageSeo` *(global SEO, GTM/GA4, Schema.org, `robots.txt` & `llms.txt` config)* | `401 Unauthorized` | `403 Forbidden` | `200 OK` *(Super)* |
 | `/api/admin/login` / `logout` / `change-password` / `setup-password` | `POST` / `GET` | Password / Invite Token Verification | `401` / `400` | N/A | `200 OK` |
 | `/api/seo` | `GET` | Public Read-Only SEO Config | `200 OK` | N/A | `200 OK` |
 
@@ -92,20 +98,21 @@ Server-side route handlers enforce `requireAdminAuth(req, permissionCheck)` from
 
 ## 5. Field-Level PII Visibility & Redaction
 
-Under our Privacy Policy and GDPR Article 5(1)(c) data minimization principles, Candidate PII is redacted on the server before dispatching public responses:
+Under our Privacy Policy and GDPR Article 5(1)(c) data minimization principles, unauthenticated directory listing (`GET /api/candidates` without `?email=`) is denied with **`403 Forbidden`**, and pre-OTP email lookups redact sensitive contact/resume/note fields server-side:
 
-| Candidate Record Attribute | Anonymous User Response | Candidate (Own Profile) | Recruiter / Admin Response |
-| :--- | :---: | :---: | :---: |
-| `id` | Redacted / Masked | Direct UUID | Direct UUID |
-| `full_name` | First Name + Initial | Full Legal Name | Full Legal Name |
-| `email` | `""` *(Redacted)* | Full Email | Full Email |
-| `phone_number` | `""` *(Redacted)* | Full Phone | Full Phone |
-| `primary_role` / `tech_stack` | Visible | Visible | Visible |
-| `overlap_hours_per_day` / `availability_status` | Visible | Visible | Visible |
-| `written_pitch` | Visible | Visible | Visible |
-| `resume_url` / `resume_filename` | `""` *(Redacted)* | Proxy Stream (`Talent Pulse/...`) | Proxy Stream (`Talent Pulse/...`) |
-| `video_pitch_url` | Visible *(Screened)* | Direct URL | Direct Video Player |
-| `internal_notes` / `pipeline_stage` | `""` *(Redacted)* | `""` *(Hidden)* | Unrestricted Access |
+| Candidate Record Attribute | Unauthenticated Directory (`GET /api/candidates`) | Pre-OTP Self-Service Lookup (`?email=`, No JWT) | Verified Candidate (Own OTP `Bearer JWT`) | Recruiter / Admin Response |
+| :--- | :---: | :---: | :---: | :---: |
+| `id` | `403 Forbidden` | Returned *(UUID)* | Direct UUID | Direct UUID |
+| `full_name` | `403 Forbidden` | Returned | Full Legal Name | Full Legal Name |
+| `email` | `403 Forbidden` | Returned *(Queried Email)* | Full Email | Full Email |
+| `phone_number` | `403 Forbidden` | `""` *(Redacted)* | Full Phone | Full Phone |
+| `primary_role` / `tech_stack` | `403 Forbidden` | Visible | Visible | Visible |
+| `overlap_hours_per_day` / `availability_status` | `403 Forbidden` | Visible | Visible | Visible |
+| `written_pitch` | `403 Forbidden` | Visible | Visible | Visible |
+| `resume_url` / `resume_filename` | `403 Forbidden` | `""` *(Redacted)* | Proxy Stream (`Talent Pulse/...`) | Proxy Stream (`Talent Pulse/...`) |
+| `video_pitch_url` | `403 Forbidden` | Visible | Direct URL | Direct Video Player |
+| `internal_notes` | `403 Forbidden` | `""` *(Redacted)* | `""` *(Hidden)* | Unrestricted Access |
+| `pipeline_stage` | `403 Forbidden` | Returned | Returned | Unrestricted Access |
 
 ---
 

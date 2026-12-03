@@ -53,19 +53,19 @@ TalentPulse Direct maintains comprehensive architecture, security, and legal doc
 
 | Capability | Description |
 | :--- | :--- |
-| ⚡ **Public Application Portal** | High-throughput intake form (`/apply`) with Step 1 duplicate email/phone blocking (`/candidate/update` CTA), Zod validation, direct resume upload (up to 10 MB), dynamic role tracks (`/roles/[slug]`), and dual legal consent. |
-| 💼 **Client Hire Portal** | Enterprise staffing intake form (`/hire`) with strict client & server character limits/validations (`business_name`, `client_name`, `project_scope`), live counters, budget bands, and dual legal consent. |
-| 📋 **Hire Requests Manager** | Authenticated, server-paginated lead pipeline (`/admin/hire-requests`) with debounced search, status KPI counters, lazy dossier loading, and full chunked CSV export. |
-| 🔄 **Candidate Self-Service** | Supabase Email OTP-verified portal (`/candidate/update`, custom Google SMTP ready) with JWT-gated availability updates and atomic-safe resume replacement. |
+| ⚡ **Public Application Portal** | High-throughput intake form (`/apply`) with Step 1 duplicate email and international country-code-aware phone blocking (`/candidate/update` CTA), Zod validation, direct resume upload (up to 10 MB), dynamic role tracks (`/roles/[slug]`), and dual legal consent. |
+| 💼 **Client Hire Portal** | Enterprise staffing intake form (`/hire`) with shared client & server Zod character limits (`HIRE_REQUEST_LIMITS`), anti-gibberish/unbroken-token validation, live character counters, budget bands, and dual legal consent. |
+| 📋 **Hire Requests Manager** | Authenticated, server-paginated lead pipeline (`/admin/hire-requests`) hiding `Closed / Archived` leads by default, with fixed-width responsive columns, debounced search, status KPI counters, lazy dossier loading, and chunked CSV export. |
+| 🔄 **Candidate Self-Service** | Supabase Email OTP-verified portal (`/candidate/update`, custom Google SMTP ready) with JWT-gated full-profile updates (`SAVE PROFILE UPDATES`) and atomic-safe resume replacement. |
 | ☁️ **Private DO Spaces Resume Vault** | Stores resumes privately under `Talent Pulse/{Month-Year}/candidate/{candidateId}_{filename}` with regional endpoint normalization, strict credential enforcement (`DO_SPACES_NOT_CONFIGURED`), and private proxy streaming (`/api/candidates/resume`). |
-| 📊 **Recruiter Command Center** | High-density paginated table & Kanban pipeline (`/admin/dashboard`) with candidate dossiers, private PDF previews, and stage audit notes. |
+| 📊 **Recruiter Command Center** | High-density paginated Table & Card views (`/admin/dashboard`) with clickable active stage statistics, default exclusion of `Rejected / Archived` dossiers (accessible via stage filter), candidate dossiers, private PDF previews, and stage audit notes. |
 | 🧩 **Roles & Tech Moderation** | Paginated engineering tracks & technology taxonomy (`/admin/roles`) with edit/merge/force-delete tooling and multi-layer canonical + typo deduplication. |
 | 📥 **Bulk Excel & CSV Export** | Formatted `.xlsx` and `.csv` candidate exports with dynamic column sizing, restricted to HR Executives and Super Admins. |
 | 👥 **Granular Admin RBAC** | Multi-tier clearance (`Super Admin`, `Sales Executive`, `HR Executive`) enforced via HMAC-SHA256 `admin_session` cookies and Bearer tokens. |
 | 🔑 **Invite Link Onboarding** | One-click copyable cryptographic invite links (`/admin/setup-password?invite=...`) and automated temporary credentials. |
 | 🛡️ **Mandatory First-Login Rotation** | Enforced password change on first login (`/admin/change-password`) secured with salted PBKDF2 SHA-512 (100,000 iterations). |
 | 🌐 **SEO & Crawler Engine** | Complete management suite (`/admin/seo`) with GTM, GA4, social card simulator, Schema.org JSON-LD, `/sitemap.xml`, and database-backed `/llms.txt` & `/robots.txt` directives. |
-| 🗄️ **Supabase Persistence** | Production PostgreSQL integration with Row-Level Security (RLS), performance indexes, and server-side PII redaction for unauthenticated views. |
+| 🗄️ **Supabase Persistence** | Production PostgreSQL integration with Row-Level Security (RLS), performance indexes, strict `403` protection against unauthenticated candidate directory queries, and server-side PII redaction on pre-OTP lookups. |
 
 ---
 

@@ -48,10 +48,18 @@ DO $$ BEGIN
         'vetted',
         'interviewing',
         'assigned',
-        'on_hold'
+        'on_hold',
+        'rejected'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+    ALTER TYPE pipeline_stage_enum ADD VALUE IF NOT EXISTS 'rejected';
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN undefined_object THEN null;
 END $$;
 
 -- 3. CANDIDATES TABLE
@@ -117,6 +125,7 @@ CREATE INDEX IF NOT EXISTS idx_candidates_user_id ON public.candidates(user_id);
 CREATE INDEX IF NOT EXISTS idx_candidates_primary_role ON public.candidates(primary_role);
 CREATE INDEX IF NOT EXISTS idx_candidates_availability_status ON public.candidates(availability_status);
 CREATE INDEX IF NOT EXISTS idx_candidates_pipeline_stage ON public.candidates(pipeline_stage);
+CREATE INDEX IF NOT EXISTS idx_candidates_pipeline_stage_created_at ON public.candidates(pipeline_stage, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_candidates_email ON public.candidates(email);
 CREATE INDEX IF NOT EXISTS idx_candidates_phone_number ON public.candidates(phone_number);
 CREATE INDEX IF NOT EXISTS idx_candidates_created_at ON public.candidates(created_at DESC);

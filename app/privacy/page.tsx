@@ -28,15 +28,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = 'November 3, 2026';
+  const lastUpdated = 'November 25, 2026';
 
   const schemaJson = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     'headline': 'TalentPulse Direct Global Privacy Policy',
-    'description': 'Comprehensive privacy policy detailing data processing, candidate protections, and regulatory compliance under GDPR, CCPA/CPRA, and PIPEDA.',
+    'description': 'Comprehensive privacy policy detailing data processing, candidate protections, private resume storage, and regulatory compliance under GDPR, CCPA/CPRA, and PIPEDA.',
     'datePublished': '2026-11-03',
-    'dateModified': '2026-11-03',
+    'dateModified': '2026-11-25',
     'author': {
       '@type': 'Organization',
       'name': 'TalentPulse Global Technologies Inc.',
@@ -135,22 +135,22 @@ export default function PrivacyPolicyPage() {
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-[#FF4D00] shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white block font-bold uppercase">Public PII Redacted</strong>
-              <span className="text-[#F8F7F4]/70 text-[11px]">Direct contact details withheld from public eyes.</span>
+              <strong className="text-white block font-bold uppercase">Confidential Directory</strong>
+              <span className="text-[#F8F7F4]/70 text-[11px]">No public talent directory; admin-only roster &amp; private resumes.</span>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-[#FF4D00] shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white block font-bold uppercase">Candidate Self-Service</strong>
-              <span className="text-[#F8F7F4]/70 text-[11px]">Update or erase your records at any time.</span>
+              <strong className="text-white block font-bold uppercase">OTP Self-Service</strong>
+              <span className="text-[#F8F7F4]/70 text-[11px]">Email OTP verification protects profile &amp; resume updates.</span>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-[#FF4D00] shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white block font-bold uppercase">PBKDF2 SHA-512</strong>
-              <span className="text-[#F8F7F4]/70 text-[11px]">Salted 100,000-iteration credentials encryption.</span>
+              <strong className="text-white block font-bold uppercase">Private Cloud Vault</strong>
+              <span className="text-[#F8F7F4]/70 text-[11px]">PBKDF2 auth &amp; private Spaces streaming proxy.</span>
             </div>
           </div>
         </div>
@@ -246,9 +246,9 @@ export default function PrivacyPolicyPage() {
                 This Privacy Policy applies to personal information collected when you access our website (<code className="font-mono bg-zinc-100 px-1">talentpulse.dev</code>), apply as a candidate (<code className="font-mono bg-zinc-100 px-1">/apply</code>), submit an enterprise talent hire request (<code className="font-mono bg-zinc-100 px-1">/hire</code>), update your profile via candidate self-service (<code className="font-mono bg-zinc-100 px-1">/candidate/update</code>), or interact with our recruiter and administrator portals.
               </p>
               <ul className="list-disc pl-5 font-sans text-sm text-[#111113]/80 space-y-2">
-                <li><strong>Candidates / Talent Applicants:</strong> Engineers, architects, and technical contributors participating in our vetting roster.</li>
+                <li><strong>Candidates / Talent Applicants:</strong> Engineers, architects, and technical contributors applying to or updating profiles within our vetting roster.</li>
                 <li><strong>Clients &amp; Enterprise Procurement:</strong> Corporate representatives submitting project staffing requests.</li>
-                <li><strong>Website Visitors:</strong> Public users browsing talent directories and platform literature.</li>
+                <li><strong>Website Visitors:</strong> Public users browsing engineering specialization tracks (<code className="font-mono bg-zinc-100 px-1">/roles/[slug]</code>), FAQs, and legal documentation.</li>
               </ul>
             </section>
 
@@ -264,19 +264,19 @@ export default function PrivacyPolicyPage() {
                 <div>
                   <h3 className="font-bold text-[#111113] mb-1">A. Candidate Profile &amp; Vetting Data</h3>
                   <p>
-                    Full name, email address, international telephone number, country of residence, GitHub URL, LinkedIn profile, target hourly and annual compensation (USD), daily timezone working overlap schedule, uploaded resume documents, written pitch, and voluntary video elevator pitches.
+                    Full name, email address, international telephone number with country calling code, LinkedIn / GitHub / portfolio URLs, uploaded resume documents (<code className="font-mono bg-zinc-100 px-1">.pdf</code>, <code className="font-mono bg-zinc-100 px-1">.doc</code>, <code className="font-mono bg-zinc-100 px-1">.docx</code>), primary engineering specialization track, preferred work modes (<code className="font-mono bg-zinc-100 px-1">remote</code>, <code className="font-mono bg-zinc-100 px-1">hybrid</code>, <code className="font-mono bg-zinc-100 px-1">onsite</code>), home timezone, target client regions, daily overlap hours, availability status and start date, English proficiency, technology stack tags, written technical pitch, voluntary video pitch URLs, recruiter evaluation notes/pipeline stages, and affirmative legal consent timestamps. Compensation rates are discussed offline and are not collected on public application forms.
                   </p>
                 </div>
                 <div>
                   <h3 className="font-bold text-[#111113] mb-1">B. Client Procurement &amp; Project Requirements</h3>
                   <p>
-                    Corporate contact name, company email, corporate phone number, company legal name, country of operation, target budget bands, hiring timeline, and project technical specifications.
+                    Corporate contact person full name, work email address, direct international telephone number, company/business name, operating country, required engineering track, target budget range, target start timeline, optional contract scope brief, affirmative legal consent timestamps, and internal offline outreach notes.
                   </p>
                 </div>
                 <div>
-                  <h3 className="font-bold text-[#111113] mb-1">C. Technical Telemetry &amp; System Logs</h3>
+                  <h3 className="font-bold text-[#111113] mb-1">C. Technical Telemetry, Authentication &amp; Analytics</h3>
                   <p>
-                    Internet Protocol (IP) address, browser client user-agent, operating system, session cookies, and cryptographic authentication tokens.
+                    Internet Protocol (IP) address, browser user-agent, operating system, HTTP-only administrator session cookies, PBKDF2 password hashes/salts for staff accounts, Supabase Auth Email OTP verification JWTs for candidate self-service, and website analytics (Google Tag Manager / GA4 when enabled).
                   </p>
                 </div>
               </div>
@@ -357,17 +357,17 @@ export default function PrivacyPolicyPage() {
                 [SECTION 07]
               </div>
               <h2 className="text-2xl font-syne font-bold text-[#111113] border-b-2 border-[#111113] pb-2">
-                7. Public Candidate Directory &amp; Server-Side PII Redaction
+                7. Confidential Roster, Zero-PII Checks &amp; Private Resume Storage
               </h2>
               <p className="font-sans text-sm text-[#111113]/80 leading-relaxed">
-                Candidate confidentiality is vital to protecting independent professionals from unsolicited contact and competitive exposure:
+                Candidate confidentiality is enforced at the API and object-storage layers to prevent unauthorized scraping or profile tampering:
               </p>
               <div className="p-4 border-2 border-[#111113] bg-[#F8F7F4] font-mono text-xs space-y-2">
                 <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                  <CheckCircle2 className="w-4 h-4" /> SERVER-SIDE AUTOMATIC REDACTION ACTIVE
+                  <CheckCircle2 className="w-4 h-4" /> STRICT DIRECTORY ACCESS CONTROL &amp; PII REDACTION
                 </div>
                 <p className="text-[#111113]/80">
-                  When unauthenticated visitors browse the talent roster, our API route handlers (<code className="bg-zinc-200 px-1">/api/candidates</code>) strip candidate phone numbers, direct email addresses, raw resume files, and recruiter notes prior to HTTP transmission. Full credentials are disclosed to enterprise clients only after mutual vetting.
+                  Public pages display engineering specialization tracks and approved technology specifications rather than a public candidate directory. Unauthenticated directory requests to <code className="bg-zinc-200 px-1">/api/candidates</code> are denied with HTTP <code className="bg-zinc-200 px-1">403 Forbidden</code>, pre-OTP self-service lookups strip phone numbers, resumes, and recruiter notes, and Step 1 duplicate checks (<code className="bg-zinc-200 px-1">/api/candidates/check-exists</code>) return only boolean existence without exposing any personal data.
                 </p>
               </div>
             </section>
@@ -381,7 +381,7 @@ export default function PrivacyPolicyPage() {
                 8. International Data Transfers
               </h2>
               <p className="font-sans text-sm text-[#111113]/80 leading-relaxed">
-                TalentPulse operates cloud infrastructure spanning the United States and the European Union. Transfers of personal data from the EEA or UK are governed by the European Commission&apos;s approved <strong>Standard Contractual Clauses (SCCs)</strong> and enforceable Data Protection Agreements (DPAs) requiring AES-256 rest encryption and TLS 1.3 in-transit protections.
+                TalentPulse operates cloud database and private object-storage infrastructure (including Supabase PostgreSQL and DigitalOcean Spaces) across secure regional data centers. Transfers of personal data from the EEA, UK, or Canada are governed by European Commission approved <strong>Standard Contractual Clauses (SCCs)</strong> and enforceable Data Protection Agreements (DPAs) requiring encryption at rest and TLS 1.3 in-transit protections.
               </p>
             </section>
 
@@ -394,7 +394,7 @@ export default function PrivacyPolicyPage() {
                 9. Data Retention &amp; Erasure Schedules
               </h2>
               <p className="font-sans text-sm text-[#111113]/80 leading-relaxed">
-                Candidate profiles remain active during enrollment in our talent pool. Inactive profiles without login or communication for <strong>24 consecutive months</strong> are automatically scheduled for archival or permanent deletion. When an individual submits a Right to Erasure request, all profile records, evaluation notes, and uploaded resumes are permanently purged within <strong>30 calendar days</strong>.
+                Candidate profiles remain active during enrollment in our talent pool. Profiles marked <strong>Rejected / Archived</strong> are excluded from active recruiter views and maintained only for duplicate-prevention or compliance audit intervals before scheduled purge. Inactive profiles without update or communication for <strong>24 consecutive months</strong> are scheduled for archival or permanent deletion. When a candidate uploads a replacement resume in <code className="font-mono bg-zinc-100 px-1">/candidate/update</code>, the previous resume object is automatically deleted from DigitalOcean Spaces once the new upload succeeds. Upon a verified Right to Erasure request, all profile records, evaluation notes, and stored resume objects are permanently purged within <strong>30 calendar days</strong>.
               </p>
             </section>
 
@@ -408,13 +408,13 @@ export default function PrivacyPolicyPage() {
               </h2>
               <div className="space-y-3 font-sans text-sm text-[#111113]/80 leading-relaxed">
                 <p>
-                  TalentPulse enforces state-of-the-art security safeguards:
+                  TalentPulse enforces multi-layer technical and organizational security safeguards:
                 </p>
                 <ul className="list-disc pl-5 space-y-1.5 font-mono text-xs">
-                  <li><strong>PBKDF2 SHA-512 Encryption:</strong> Salted password hashes using 16-byte random salts across 100,000 iterations.</li>
-                  <li><strong>Cryptographic Session Tokens:</strong> HMAC-SHA256 signatures stored in HTTP-Only, Secure, SameSite=None cookies.</li>
-                  <li><strong>PostgreSQL Row-Level Security:</strong> Database-enforced isolation ensuring recruiters only access permitted data.</li>
-                  <li><strong>Mandatory First-Login Password Rotation:</strong> Temporary credentials cannot access operational pipelines.</li>
+                  <li><strong>Private DigitalOcean Spaces Resume Vault:</strong> Resumes are stored with <code className="bg-zinc-100 px-1">ACL: private</code> and streamed exclusively via authenticated proxy (<code className="bg-zinc-100 px-1">/api/candidates/resume</code>) with <code className="bg-zinc-100 px-1">no-store</code> cache controls.</li>
+                  <li><strong>Passwordless Candidate OTP &amp; JWT Ownership:</strong> Self-service profile reads and edits on <code className="bg-zinc-100 px-1">/candidate/update</code> verify a short-lived Supabase Email OTP <code className="bg-zinc-100 px-1">Bearer</code> token matching the candidate&apos;s registered email.</li>
+                  <li><strong>PBKDF2 SHA-512 &amp; HMAC-SHA256 Auth:</strong> Admin credentials use 16-byte random salts with 100,000 PBKDF2 iterations and HTTP-only, Secure, SameSite=None signed sessions with mandatory first-login password rotation.</li>
+                  <li><strong>PostgreSQL Row-Level Security &amp; RBAC:</strong> Database isolation combined with role-scoped API checks and strict Zod validation (rejecting HTML/script injection on client inquiries).</li>
                 </ul>
               </div>
             </section>
@@ -477,7 +477,7 @@ export default function PrivacyPolicyPage() {
           <div className="flex items-center gap-3">
             <span className="font-syne font-bold text-sm">TALENTPULSE DIRECT</span>
             <span className="text-[#111113]/40">|</span>
-            <span className="text-[#111113]/70">Global Privacy Standard v1.4</span>
+            <span className="text-[#111113]/70">Global Privacy Standard v1.5</span>
           </div>
 
           <div className="flex items-center gap-6">

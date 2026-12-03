@@ -76,8 +76,6 @@ function AdminDashboardContent() {
     availableNow: 0,
     withVideo: 0,
     withResume: 0,
-    aiEngineers: 0,
-    mobileAndArchs: 0,
   });
   const [stageStats, setStageStats] = useState<CandidateStageStats>({
     activeTotal: 0,
@@ -978,7 +976,7 @@ function AdminDashboardContent() {
 
         {/* HR Analytics KPI Header & Active Stage Statistics (Excluding Rejected / Archived) */}
         <div className="space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-[#111113] border-2 border-[#111113]">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#111113] border-2 border-[#111113]">
             <div className="bg-[#F8F7F4] p-4">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[#111113]/60 mb-1">[TOTAL]</div>
               <div className="font-syne font-extrabold text-2xl text-[#111113]">{kpis.total}</div>
@@ -1001,18 +999,6 @@ function AdminDashboardContent() {
               <div className="font-mono text-[10px] uppercase tracking-wider text-[#111113]/60 mb-1">[RESUMES]</div>
               <div className="font-syne font-extrabold text-2xl text-[#111113]">{kpis.withResume}</div>
               <span className="font-mono text-[10px] text-[#111113]/60 uppercase">PDF CVs</span>
-            </div>
-
-            <div className="bg-[#F8F7F4] p-4">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#111113]/60 mb-1">[AI / LLM]</div>
-              <div className="font-syne font-extrabold text-2xl text-[#111113]">{kpis.aiEngineers}</div>
-              <span className="font-mono text-[10px] text-[#111113]/60 uppercase">Engineers</span>
-            </div>
-
-            <div className="bg-[#F8F7F4] p-4">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#111113]/60 mb-1">[MOBILE/ARCH]</div>
-              <div className="font-syne font-extrabold text-2xl text-[#111113]">{kpis.mobileAndArchs}</div>
-              <span className="font-mono text-[10px] text-[#111113]/60 uppercase">Specialists</span>
             </div>
           </div>
 

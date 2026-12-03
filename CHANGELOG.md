@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-11-25
+
+### Added
+- **Candidate `Rejected / Archived` Stage & Active Stage Statistics (`/admin/dashboard`)**:
+  - Added `'rejected'` (`Rejected / Archived`) to `PipelineStage`, Zod stage validation (`candidateStagePatchSchema`), `CandidateTable`, `CandidateDetailDrawer`, and SQL migration `supabase/migrations/20261125000001_add_rejected_pipeline_stage.sql` (with `schema.sql` parity and safe fallback if the PostgreSQL enum migration has not yet been applied).
+  - Excluded `rejected` candidates from the default listing and active KPI totals; rejected/archived dossiers appear only when **Rejected / Archived** is explicitly selected from the **Pipeline Stage** dropdown filter.
+  - Added a clickable 6-card active pipeline stage statistics bar (`Active Stages`, `New Lead`, `Vetted`, `Interviewing`, `Assigned`, `On Hold`) excluding rejected/archived candidates.
+- **Permission & API Documentation Updates**: Documented `/api/admin/storage-config`, `/api/admin/migrate-resumes`, `/api/admin/roles-tech-stats`, and `/api/technologies` bulk moderation (`PATCH`/`DELETE`) routes in `docs/PERMISSIONS_MATRIX.md` and `docs/FEATURES.md`.
+
+### Changed & Fixed
+- **Streamlined Candidate Dashboard Views (`/admin/dashboard`)**: Removed the Kanban board view, toggle button, and supporting stage-count query branches, keeping only Table and Card Dossier Grid views.
+- **Hire Requests Default Filtering & Table Optimization (`/admin/hire-requests`, `/hire`)**:
+  - Hid `closed` / `archived` hire requests from the default view (`Active Inquiries`), showing them only when **Closed / Archived** is explicitly selected from the status dropdown.
+  - Tightened `HIRE_REQUEST_LIMITS` (`80` business name, `60` client name, `120` email, `24` phone, `80` country, `50` budget, `60` timeline, `2,000` scope & internal notes) with unbroken-token, repeated-loop, and low-diversity anti-gibberish checks plus server-side `hireRequestPatchSchema` validation.
+  - Converted the `/admin/hire-requests` table to fixed column widths (`table-fixed` + explicit `<colgroup>`) with graceful truncation, tooltips, and word wrapping inside modals so long legacy strings never break horizontal layout.
+- **International Country-Code-Aware Duplicate Phone Check (`/apply`)**: Fixed `lib/candidate-duplicate.ts` and `components/PhoneInputWithCountry.tsx` so numbers sharing identical local digits under different international country codes are treated as distinct candidates.
+- **Candidate Update Form CTA (`/candidate/update`)**: Renamed the form submission button to `SAVE PROFILE UPDATES` to accurately cover availability, timezone overlap, pitch, and replacement resume updates.
+- **Vercel & Next.js Build Compatibility**: Resynchronized `package-lock.json`, guarded `output: 'standalone'` in `next.config.ts` outside Vercel deployments, and updated Google `Syne` font configuration in `app/layout.tsx` to prevent `next/font` loader errors during production builds.
+
+---
+
 ## [1.1.0] - 2026-11-16
 
 ### Added

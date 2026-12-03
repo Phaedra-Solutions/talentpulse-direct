@@ -1,6 +1,6 @@
 # TalentPulse Direct — Complete System Features & Capabilities Catalog
 
-**Version:** 1.6.0  
+**Version:** 1.7.0  
 **Last Updated:** November 2026  
 **Document Status:** Production Reference  
 
@@ -46,8 +46,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 *   **1.1 Editorial Brutalist Landing Page (`/`)**:
     *   High-contrast visual system (`#F8F7F4`, `#111113`, `#FF4D00`) powered by Tailwind CSS v4 and `motion/react`.
     *   Verified availability & overlap metrics: US/global timezone overlap guarantees, 48-hour matching SLA, contractual-only deployment, and zero permanent placement fees.
-    *   Interactive candidate showcase spotlighting vetted engineers with server-side PII redaction (names truncated to first name + initial, direct email/phone/resume hidden).
-    *   Dynamic role track links (`/roles/[slug]`) and curated technology taxonomy badges.
+    *   Paginated showcase of active and upcoming **Specialized Engineering Tracks** (`/roles/[slug]`), featured tooling badges, and dynamic database-backed FAQs (with no public candidate directory exposed to unauthenticated visitors).
 *   **1.2 Responsive Top Navigation (`components/Navbar.tsx`)**:
     *   Clean top bar with single-line brand wordmark, primary navigation links, and conversion CTAs (`Hire Talent` and `Join Talent Pool`).
 *   **1.3 Legal Footers**:
@@ -65,7 +64,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 *   **2.2 Atomic Cloud Resume Persistence (`POST /api/candidates`)**:
     *   Uploaded resumes are stored immediately in DigitalOcean Spaces (`ACL: private`) under `Talent Pulse/{Month-Year}/candidate/{candidateId}_{filename}` and persisted in PostgreSQL as the canonical object key (failing cleanly with HTTP `502` rather than writing raw base64 payloads into the database if upload fails).
 *   **2.3 Step 1 Duplicate Profile Protection (`POST /api/candidates/check-exists`)**:
-    *   At Step 1, normalized email and international phone checks verify uniqueness without exposing any stored PII. If either matches an existing candidate, progression past Step 1 and server submission (`409 CANDIDATE_ALREADY_EXISTS`) are blocked, and the applicant is presented with a direct CTA to `/candidate/update` for OTP-verified profile updates.
+    *   At Step 1, normalized email and international country-code-aware phone checks (`lib/candidate-duplicate.ts` preserving dialing codes via `libphonenumber-js` so identical local digits under different countries do not collide) verify uniqueness without exposing any stored PII. If either matches an existing candidate, progression past Step 1 and server submission (`409 CANDIDATE_ALREADY_EXISTS`) are blocked, and the applicant is presented with a direct CTA to `/candidate/update` for OTP-verified profile updates.
 
 ---
 
@@ -87,16 +86,16 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 ### Domain 4: Candidate Self-Service Portal (`/candidate/update`)
 *   **4.1 Supabase Email OTP Verification & JWT-Gated Profile Access**:
     *   Candidates authenticate via passwordless Supabase Email OTP (`shouldCreateUser: true`, 60-second resend cooldown, support for up to 8-digit OTP tokens, compatible with custom Google SMTP).
-    *   Once verified, `/candidate/update` forwards the candidate's Supabase `Authorization: Bearer <token>` JWT to `GET` and `PATCH /api/candidates`, ensuring unauthenticated users cannot read unredacted own PII or modify records when live Supabase is active.
-*   **4.2 Live Availability & Safe Resume Replacement**:
-    *   Update `availability_status`, `available_from`, `overlap_hours_per_day`, target regions, work modes, portfolio links, and video pitch URL.
+    *   Pre-OTP `?email=` lookups (`GET /api/candidates?email=...`) redact phone numbers, resume paths/filenames, and internal recruiter notes server-side (`403 Forbidden` for unauthenticated directory queries without `?email=`). Once verified, `/candidate/update` forwards the candidate's Supabase `Authorization: Bearer <token>` JWT to `GET` and `PATCH /api/candidates` to unlock own contact/resume metadata and save profile changes.
+*   **4.2 Full Profile & Safe Resume Replacement (`SAVE PROFILE UPDATES`)**:
+    *   Update `availability_status`, `available_from`, `overlap_hours_per_day`, home timezone, target regions, written engineering pitch, video pitch URL, and resume from one unified form submission (`SAVE PROFILE UPDATES`).
     *   **Resume Replacement (`PATCH /api/candidates`)**: Uploading a replacement resume uploads the new private object to DigitalOcean Spaces first and deletes the previous object (`oldResumeKey`) only after the new upload succeeds—preventing data loss if an upload fails—then updates `resume_url`, `updated_at`, and exposes a cache-busted `View Current PDF` link.
 
 ---
 
 ### Domain 5: Recruiter Command Center & Resume Storage (`/admin/dashboard`)
 *   **5.1 High-Density Candidate Views & Active Stage Analytics**:
-    *   **Analytics & Active Stage Statistics**: Dual Brutalist KPI bars displaying active pool metrics and clickable pipeline stage counts (`New Lead`, `Vetted`, `Interviewing`, `Assigned`, `On Hold`) excluding `Rejected / Archived` candidates.
+    *   **Analytics & Active Stage Statistics**: Dual Brutalist KPI bars displaying pool summary counters (`Total Active Pool`, `Available Now`, `With Video Pitch`, `Resumes Stored`) and clickable active pipeline stage counts (`Active Stages`, `New Lead`, `Vetted`, `Interviewing`, `Assigned`, `On Hold`) excluding `Rejected / Archived` candidates.
     *   **Default Exclusion of Rejected / Archived Candidates**: Candidates marked `Rejected / Archived` (`rejected`) are excluded from the default listing and active statistics, and are accessible only by explicitly selecting `Rejected / Archived` from the **Pipeline Stage** dropdown filter.
     *   **Table View (`components/CandidateTable.tsx`)**: Sortable, searchable pipeline grid displaying role track badges, availability, overlap hours, English proficiency, pipeline stage transitions, and cache-busted `PDF` actions.
     *   **Card Dossier Grid (`components/CandidateCard.tsx`)**: Responsive card directory displaying candidate summaries, target timezones, tech stack tags, and quick stage badges.
@@ -123,7 +122,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 *   **6.2 Server-Side Pagination, Fixed-Layout Table & Export**:
     *   SQL-backed pagination (`15 / 25 / 50 / 100` rows per page), debounced multi-column search, fixed-width (`table-fixed`) responsive columns with graceful truncation and wrapping, clickable KPI status counters, and composite `(status, created_at DESC)` indexing.
     *   List queries fetch lightweight summary columns and lazy-load full `project_scope` via `GET /api/hire-requests/[id]` when opening the Review Dossier (with `offline_notes` validated up to `2,000` chars).
-    *   Chunked 500-row server export (`GET /api/hire-requests?export=true`) generates complete CSV downloads across all matching leads (gated to `super_admin` in UI controls).
+    *   Chunked 500-row server export (`GET /api/hire-requests?export=true`, authorized for `canAccessHireRequests` at API level while UI export action is gated via `canExportHireRequests` to `super_admin` / `admin`) generates complete CSV downloads across all matching leads.
 
 ---
 
