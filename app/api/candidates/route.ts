@@ -178,6 +178,46 @@ const ALLOWED_SORT_COLUMNS = new Set([
   'overlap_hours_per_day',
 ]);
 
+const DB_PRIMARY_ROLE_ENUMS = new Set([
+  'ai_engineer',
+  'forward_deployed_engineer',
+  'mobile_app_developer',
+  'solutions_architect',
+  'full_stack',
+]);
+
+function resolveRoleFilterKeys(primaryRole: string): string[] {
+  const raw = primaryRole.trim().toLowerCase();
+  const under = raw.replace(/-/g, '_');
+  const hyphen = raw.replace(/_/g, '-');
+  const keys = new Set<string>([raw, under, hyphen]);
+
+  if (raw === 'ai_engineer' || raw === 'ai-llm-engineer') {
+    keys.add('ai_engineer');
+    keys.add('ai-llm-engineer');
+  } else if (raw === 'forward_deployed_engineer' || raw === 'forward-deployed-engineer') {
+    keys.add('forward_deployed_engineer');
+    keys.add('forward-deployed-engineer');
+  } else if (raw === 'mobile_app_developer' || raw === 'mobile-developers') {
+    keys.add('mobile_app_developer');
+    keys.add('mobile-developers');
+  } else if (raw === 'solutions_architect' || raw === 'solutions-architects') {
+    keys.add('solutions_architect');
+    keys.add('solutions-architects');
+  } else if (raw === 'full_stack' || raw === 'full-stack-developers') {
+    keys.add('full_stack');
+    keys.add('full-stack-developers');
+    keys.add('software_engineer');
+  } else if (raw === 'fractional_cto' || raw === 'fractional-cto') {
+    keys.add('fractional_cto');
+    keys.add('fractional-cto');
+  }
+
+  return Array.from(keys)
+    .map((k) => k.replace(/[^a-z0-9_-]/gi, ''))
+    .filter(Boolean);
+}
+
 function applyCandidateFilters(
   query: any,
   params: {
@@ -208,14 +248,22 @@ function applyCandidateFilters(
   } = params;
 
   if (primaryRole && primaryRole !== 'all') {
-    if (primaryRole === 'solutions_architect') {
-      query = query.or('primary_role.eq.solutions_architect,internal_notes.ilike.%[Role: solutions_architect]%');
-    } else if (primaryRole === 'mobile_app_developer') {
-      query = query.or('primary_role.eq.mobile_app_developer,internal_notes.ilike.%[Role: mobile_app_developer]%');
-    } else if (primaryRole === 'fractional_cto') {
-      query = query.or('primary_role.eq.fractional_cto,internal_notes.ilike.%[Role: fractional_cto]%,internal_notes.ilike.%[Role: fractional-cto]%');
-    } else {
-      query = query.eq('primary_role', primaryRole);
+    const roleKeys = resolveRoleFilterKeys(primaryRole);
+    const orParts: string[] = [];
+
+    for (const key of roleKeys) {
+      if (key === 'full_stack') {
+        // Legacy full_stack rows without a [Role: ...] override tag in internal_notes
+        orParts.push('and(primary_role.eq.full_stack,internal_notes.is.null)');
+        orParts.push('and(primary_role.eq.full_stack,internal_notes.not.ilike.%[Role:%)');
+      } else if (DB_PRIMARY_ROLE_ENUMS.has(key)) {
+        orParts.push(`primary_role.eq.${key}`);
+      }
+      orParts.push(`internal_notes.ilike.%[Role: ${key}]%`);
+    }
+
+    if (orParts.length > 0) {
+      query = query.or(orParts.join(','));
     }
   }
 
@@ -656,7 +704,8 @@ export async function GET(req: NextRequest) {
   // Fallback demo dataset ONLY when Supabase is not configured
   let candidates = INITIAL_MOCK_CANDIDATES.map(fromDbCandidate);
   if (primaryRole && primaryRole !== 'all') {
-    candidates = candidates.filter((c) => c.primary_role === primaryRole);
+    const roleKeySet = new Set(resolveRoleFilterKeys(primaryRole));
+    candidates = candidates.filter((c) => roleKeySet.has((c.primary_role || '').toLowerCase().trim()));
   }
   if (targetRegion && targetRegion !== 'all') {
     candidates = candidates.filter((c) => c.target_timezones?.includes(targetRegion as any));

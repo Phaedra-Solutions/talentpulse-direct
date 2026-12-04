@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRolesList, getRolesPaginated, createRoleRecord } from '@/lib/roles-tech-store';
 import { requireAdminAuth, getAuthenticatedAdmin } from '@/lib/auth/server-auth';
-import { canManageRolesAndTech } from '@/lib/auth/permissions';
+import { canManageRolesAndTech, canAccessCandidatePipeline } from '@/lib/auth/permissions';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const requestedIncludeClosed = searchParams.get('includeClosed') !== 'false';
 
-    // Closed internal roles are only visible to authenticated Super Admin & HR Executives
+    // Closed internal roles are only visible to authenticated Admin / HR / Sales pipeline users
     let includeClosed = false;
     if (requestedIncludeClosed) {
       const session = getAuthenticatedAdmin(req);
-      if (session && canManageRolesAndTech(session.role)) {
+      if (session && (canManageRolesAndTech(session.role) || canAccessCandidatePipeline(session.role))) {
         includeClosed = true;
       }
     }

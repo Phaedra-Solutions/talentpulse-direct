@@ -8,6 +8,8 @@ import {
   CandidateFilters, 
   PipelineStage
 } from '@/types/candidate';
+import { Role } from '@/types/roles-tech';
+import { INITIAL_ROLES } from '@/lib/roles-tech-store';
 import { 
   CandidateKpiStats,
   CandidateStageStats,
@@ -87,6 +89,7 @@ function AdminDashboardContent() {
     rejected: 0,
   });
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [rolesList, setRolesList] = useState<Role[]>(INITIAL_ROLES);
   const [isExporting, setIsExporting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveSupabase, setIsLiveSupabase] = useState(false);
@@ -424,6 +427,33 @@ function AdminDashboardContent() {
     window.addEventListener('error', handleResizeError);
     return () => window.removeEventListener('error', handleResizeError);
   }, []);
+
+  // Fetch all roles from the database (open + closed) for the Role Track filter dropdown
+  useEffect(() => {
+    if (!isAuthorized) return;
+    let isCancelled = false;
+
+    async function loadAllRoles() {
+      try {
+        const { getAdminAuthHeaders } = await import('@/lib/auth/recruiter-auth');
+        const res = await fetch('/api/roles?includeClosed=true', {
+          headers: getAdminAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isCancelled && data?.success && Array.isArray(data.roles) && data.roles.length > 0) {
+          setRolesList(data.roles);
+        }
+      } catch (err) {
+        console.warn('Failed to load roles for dashboard filter:', err);
+      }
+    }
+
+    loadAllRoles();
+    return () => {
+      isCancelled = true;
+    };
+  }, [isAuthorized]);
 
   useEffect(() => {
     if (!isAuthorized) return;
@@ -1154,11 +1184,11 @@ function AdminDashboardContent() {
                 className="w-full text-xs py-1.5 px-2 border-2 border-[#111113] bg-[#F8F7F4] text-[#111113]"
               >
                 <option value="all">All Roles</option>
-                <option value="ai_engineer">AI / LLM Engineer</option>
-                <option value="forward_deployed_engineer">Forward Deployed (FDE)</option>
-                <option value="mobile_app_developer">Mobile App Developer</option>
-                <option value="solutions_architect">Solutions Architect</option>
-                <option value="full_stack">Full-Stack</option>
+                {rolesList.map((role) => (
+                  <option key={role.id} value={role.slug}>
+                    {role.title}{role.status === 'closed' ? ' (Closed)' : ''}
+                  </option>
+                ))}
               </select>
             </div>
 

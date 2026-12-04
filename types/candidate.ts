@@ -252,7 +252,7 @@ export function getRoleMeta(role?: string): { label: string; badgeClass: string;
     return ROLE_LABELS[role];
   }
   return {
-    label: role ? role.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Software Specialist',
+    label: role ? role.replace(/[_-]+/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Software Specialist',
     badgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     desc: 'Contract & project-based engineering contributor',
   };
