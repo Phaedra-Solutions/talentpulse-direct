@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { validateStrictE164Phone } from '@/lib/countries-data';
+import { validateResumePayloadValue, MAX_RESUME_SIZE_MB } from '@/lib/resume-validation';
 
 export type PrimaryRole = 
   | 'ai_engineer'
@@ -110,11 +112,43 @@ export const candidateApplicationSchema = z.object({
   // Step 1: Personal Info & Portfolio & Resume
   full_name: z.string().min(2, 'Full legal or professional name is required'),
   email: z.string().email('Please enter a valid personal or business email'),
-  phone_number: z.string().min(7, 'Mandatory: Please provide a valid phone number with international country code (e.g. +1 555 123 4567)').max(30),
+  phone_number: z
+    .string()
+    .trim()
+    .min(1, 'Phone number is required in international E.164 format (e.g. +12015550123)')
+    .max(16, 'E.164 phone number cannot exceed 16 characters (+ and up to 15 digits)')
+    .superRefine((val, ctx) => {
+      const result = validateStrictE164Phone(val);
+      if (!result.isValid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            result.error ||
+            'Please provide a valid phone number in strict E.164 format (e.g. +923001234567)',
+        });
+      }
+    }),
   linkedin_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   github_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   portfolio_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
-  resume_url: z.string().min(1, 'Mandatory: Please upload your Resume/CV (PDF or DOCX)').max(15_000_000, 'Resume file payload exceeds maximum allowable size (15MB)').optional().or(z.literal('')),
+  resume_url: z
+    .string()
+    .trim()
+    .min(
+      1,
+      `Mandatory: Please upload your Resume/CV (PDF, DOC, or DOCX, max ${MAX_RESUME_SIZE_MB}MB)`
+    )
+    .superRefine((val, ctx) => {
+      const check = validateResumePayloadValue(val);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            check.error ||
+            `Mandatory: Please upload a valid Resume/CV (PDF, DOC, or DOCX, max ${MAX_RESUME_SIZE_MB}MB).`,
+        });
+      }
+    }),
   resume_filename: z.string().max(255).optional(),
 
   // Step 2: Role & Engagement terms
@@ -157,7 +191,27 @@ export const candidateUpdateSchema = z.object({
   home_timezone: z.string().min(1, 'Please select your timezone'),
   video_pitch_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   written_pitch: z.string().min(20, 'Pitch must be at least 20 characters'),
-  resume_url: z.string().optional().or(z.literal('')),
+  resume_url: z
+    .string()
+    .trim()
+    .min(
+      1,
+      `Mandatory: Resume/CV cannot be empty. Please upload a PDF, DOC, or DOCX file (max ${MAX_RESUME_SIZE_MB}MB).`
+    )
+    .superRefine((val, ctx) => {
+      if (val === 'data:application/pdf;base64,[stored]' || val.startsWith('attached://')) {
+        return;
+      }
+      const check = validateResumePayloadValue(val);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            check.error ||
+            `Please upload a valid Resume/CV (PDF, DOC, or DOCX, max ${MAX_RESUME_SIZE_MB}MB).`,
+        });
+      }
+    }),
   resume_filename: z.string().max(255).optional().or(z.literal('')),
 });
 

@@ -145,10 +145,9 @@ The initial super admin account is seeded as `admin@talentpulse.com`. **Rotate t
 npm run reset-admin
 ```
 
-> **Note on Candidate Email OTP, Resume Storage & Bulk Transfers:**
+> **Note on Candidate Email OTP & Resume Storage:**
 > - For live candidate Email OTP codes on `/candidate/update`, configure a custom SMTP provider (such as Google SMTP) in **Supabase Dashboard → Authentication → SMTP Settings** and include `{{ .Token }}` in the **Magic Link** / **Confirm signup** email template.
 > - Valid `DO_SPACES_*` credentials (non-empty, non-placeholder) are strictly required for uploading or streaming resumes; otherwise API handlers fail explicitly with `DO_SPACES_NOT_CONFIGURED` (HTTP `503`).
-> - To migrate legacy inline/external candidate resumes into DigitalOcean Spaces without hitting database statement timeouts, run `npm run migrate:resumes` (uses cursor-batched queries and `idx_candidates_pending_resume_migration`).
 
 ### 5. Start Development Server
 ```bash

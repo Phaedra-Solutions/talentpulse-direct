@@ -67,7 +67,7 @@ TalentPulse adheres to strict global data protection standards (GDPR, CCPA/CPRA,
 ## Private Resume Storage & Credential Security
 
 - **Private DigitalOcean Spaces Objects (`ACL: private`)**: Candidate resumes are uploaded under `Talent Pulse/{Month-Year}/candidate/{candidateId}_{filename}` with private access control. Direct bucket URLs are never relied on for unauthenticated public access.
-- **Atomic-Safe Replacement & Strict Credential Enforcement**: Replacement uploads verify that the new DigitalOcean Spaces upload succeeds before deleting the previous `oldResumeKey` object. Masked or `.env.example` placeholder keys are rejected explicitly (`DO_SPACES_NOT_CONFIGURED` / HTTP `503`) with no local disk or memory fallback, and runtime config caches invalidate immediately when storage config or `.jwt_secret` files change.
+- **Atomic-Safe Replacement & Strict Credential Enforcement**: Replacement uploads verify that the new DigitalOcean Spaces upload succeeds before deleting the previous `oldResumeKey` object. Masked or `.env.example` placeholder keys are rejected explicitly (`DO_SPACES_NOT_CONFIGURED` / HTTP `503`) with no local disk or memory fallback, and runtime config caches invalidate automatically when `DO_SPACES_*` environment variables change.
 - **Authenticated Proxy Streaming (`/api/candidates/resume`)**: Resumes are streamed server-side exclusively to authorized administrators, matching candidate owners, or verified internal app contexts with `Cache-Control: private, no-store, no-cache, must-revalidate` and `Pragma: no-cache`. Unauthorized external requests receive `403 Forbidden`.
 
 ---

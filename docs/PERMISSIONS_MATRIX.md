@@ -58,8 +58,6 @@ Legacy role aliases (`admin` → `super_admin`; `recruiter` / `hr_lead` → pipe
 | **View, Update & Delete Client Hire Requests** | ❌ No | ❌ No | ✅ Yes | ❌ Forbidden | ✅ Yes |
 | **Export Client Hire Requests (CSV UI)** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 | **Manage Engineering Tracks & Tech Queue** | ❌ No | ❌ No | ❌ Forbidden | ✅ Yes | ✅ Yes |
-| **Configure DigitalOcean Spaces Resume Storage** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
-| **Trigger Legacy Resume Migration Batches** | ❌ No | ❌ No | ⚠️ *API Only* | ⚠️ *API Only* | ✅ **Authorized** *(UI & API)* |
 | **Manage Admin Users & Invite Links** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 | **Manage Global & Page SEO / Crawlers** | ❌ No | ❌ No | ❌ Forbidden | ❌ Forbidden | ✅ **Authorized** |
 
@@ -87,8 +85,6 @@ Server-side route handlers enforce `requireAdminAuth(req, permissionCheck)` from
 | `/api/technologies/[id]` | `PUT` / `DELETE` | `canManageRolesAndTech` | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
 | `/api/technologies/merge` | `POST` | `canManageRolesAndTech` *(merge duplicate techs into target)* | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
 | `/api/admin/roles-tech-stats` | `GET` | `canManageRolesAndTech` *(lightweight role & technology counts)* | `401 Unauthorized` | `403 Forbidden` *(Sales)* | `200 OK` |
-| `/api/admin/storage-config` | `GET` / `POST` | `canManageAdminUsers` *(DigitalOcean Spaces config & connection test)* | `401 Unauthorized` | `403 Forbidden` *(Sales, HR)* | `200 OK` *(Super)* |
-| `/api/admin/migrate-resumes` | `GET` / `POST` | `canAccessCandidatePipeline` *(batched DO Spaces resume migration; UI gated to `canManageAdminUsers`)* | `401 Unauthorized` | `403 Forbidden` | `200 OK` |
 | `/api/admin/users` | `GET` / `POST` / `PATCH` / `DELETE` | `canManageAdminUsers` | `401 Unauthorized` | `403 Forbidden` | `200` / `201` *(Super)* |
 | `/api/admin/seo` | `GET` / `POST` | `canManageSeo` *(global SEO, GTM/GA4, Schema.org, `robots.txt` & `llms.txt` config)* | `401 Unauthorized` | `403 Forbidden` | `200 OK` *(Super)* |
 | `/api/admin/login` / `logout` / `change-password` / `setup-password` | `POST` / `GET` | Password / Invite Token Verification | `401` / `400` | N/A | `200 OK` |

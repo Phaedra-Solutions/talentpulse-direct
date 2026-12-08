@@ -1,9 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { CountryCode, AsYouType, parsePhoneNumber } from 'libphonenumber-js';
-import { ALL_COUNTRIES, CountryInfo, validateInternationalPhone } from '@/lib/countries-data';
-import { ChevronDown, Search, Check, AlertCircle, Phone } from 'lucide-react';
+import { CountryCode, parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import {
+  ALL_COUNTRIES,
+  CountryInfo,
+  getCountryExampleE164,
+  validateInternationalPhone,
+} from '@/lib/countries-data';
+import { ChevronDown, Search, Check, AlertCircle } from 'lucide-react';
 
 export interface PhoneInputWithCountryProps {
   value: string;
@@ -14,6 +19,7 @@ export interface PhoneInputWithCountryProps {
   label?: string;
   placeholder?: string;
   defaultCountry?: CountryCode;
+  allowTollFree?: boolean;
   error?: string;
   required?: boolean;
   disabled?: boolean;
@@ -24,37 +30,64 @@ const COUNTRIES_BY_LONGEST_DIAL_CODE = [...ALL_COUNTRIES].sort(
   (a, b) => b.dialCode.length - a.dialCode.length
 );
 
+const TERRITORY_TO_PRIMARY_COUNTRY: Partial<Record<CountryCode, CountryCode>> = {
+  GG: 'GB',
+  JE: 'GB',
+  IM: 'GB',
+  AC: 'SH',
+  TA: 'SH',
+  VA: 'IT',
+  CC: 'AU',
+  CX: 'AU',
+};
+
+function sanitizeE164Input(raw: string): string {
+  const trimmed = raw.trimStart();
+  const hasPlus = trimmed.startsWith('+');
+  const digitsOnly = trimmed.replace(/\D/g, '');
+  if (!hasPlus) {
+    return digitsOnly.slice(0, 15);
+  }
+  return `+${digitsOnly.slice(0, 15)}`;
+}
+
 function detectCountryFromInternationalInput(
   rawValue: string,
   currentCountry: CountryCode
 ): CountryCode {
-  const trimmed = rawValue.trim();
-  if (!trimmed.startsWith('+')) return currentCountry;
-
-  try {
-    const parsed = parsePhoneNumber(trimmed);
-    if (parsed?.country) {
-      return parsed.country;
-    }
-    if (parsed?.countryCallingCode) {
-      const callingDial = `+${parsed.countryCallingCode}`;
-      const currentInfo = ALL_COUNTRIES.find((c) => c.code === currentCountry);
-      if (currentInfo?.dialCode === callingDial) {
-        return currentCountry;
-      }
-      const matched = ALL_COUNTRIES.find((c) => c.dialCode === callingDial);
-      if (matched) return matched.code;
-    }
-  } catch {
-    // Partial international number while typing: fall back to longest dial code prefix matching
-  }
+  const sanitized = sanitizeE164Input(rawValue);
+  if (!sanitized.startsWith('+')) return currentCountry;
 
   const currentInfo = ALL_COUNTRIES.find((c) => c.code === currentCountry);
-  const longestMatch = COUNTRIES_BY_LONGEST_DIAL_CODE.find((c) => {
-    if (!trimmed.startsWith(c.dialCode)) return false;
-    const nextChar = trimmed.slice(c.dialCode.length, c.dialCode.length + 1);
-    return !nextChar || /\s|\d|\(|-/.test(nextChar);
-  });
+
+  const parsed = parsePhoneNumberFromString(sanitized);
+  if (parsed?.country) {
+    const callingDial = parsed.countryCallingCode ? `+${parsed.countryCallingCode}` : null;
+    if (callingDial && currentInfo?.dialCode === callingDial) {
+      // Avoid switching from primary country (e.g. GB -> GG) on shared dial codes
+      // unless parsed number is explicitly valid for a distinct sovereign code (like US vs CA)
+      if (TERRITORY_TO_PRIMARY_COUNTRY[parsed.country] === currentCountry) {
+        return currentCountry;
+      }
+      if (!parsed.isValid()) {
+        return currentCountry;
+      }
+    }
+    return parsed.country;
+  }
+
+  if (parsed?.countryCallingCode) {
+    const callingDial = `+${parsed.countryCallingCode}`;
+    if (currentInfo?.dialCode === callingDial) {
+      return currentCountry;
+    }
+    const matched = ALL_COUNTRIES.find((c) => c.dialCode === callingDial);
+    if (matched) return matched.code;
+  }
+
+  const longestMatch = COUNTRIES_BY_LONGEST_DIAL_CODE.find((c) =>
+    sanitized.startsWith(c.dialCode)
+  );
 
   if (longestMatch) {
     if (currentInfo && currentInfo.dialCode === longestMatch.dialCode) {
@@ -67,47 +100,46 @@ function detectCountryFromInternationalInput(
 }
 
 function stripDialCodePrefix(rawInput: string, currentDialCode: string): string {
-  const trimmed = rawInput.trim();
-  if (!trimmed.startsWith('+')) return trimmed;
+  const sanitized = sanitizeE164Input(rawInput);
+  if (!sanitized.startsWith('+')) return sanitized;
 
-  try {
-    const parsed = parsePhoneNumber(trimmed);
-    if (parsed?.nationalNumber) {
-      return parsed.nationalNumber;
-    }
-  } catch {
-    // Fall back to prefix stripping
+  const parsed = parsePhoneNumberFromString(sanitized);
+  if (parsed?.nationalNumber) {
+    return parsed.nationalNumber;
   }
 
-  if (trimmed.startsWith(currentDialCode)) {
-    return trimmed.slice(currentDialCode.length).replace(/^[\s\-()]+/, '');
+  if (sanitized.startsWith(currentDialCode)) {
+    return sanitized.slice(currentDialCode.length);
   }
 
-  const matchedPrefix = COUNTRIES_BY_LONGEST_DIAL_CODE.find((c) => trimmed.startsWith(c.dialCode));
+  const matchedPrefix = COUNTRIES_BY_LONGEST_DIAL_CODE.find((c) =>
+    sanitized.startsWith(c.dialCode)
+  );
   if (matchedPrefix) {
-    return trimmed.slice(matchedPrefix.dialCode.length).replace(/^[\s\-()]+/, '');
+    return sanitized.slice(matchedPrefix.dialCode.length);
   }
 
-  return trimmed.replace(/^\+\d*\s*/, '');
+  return sanitized.replace(/^\+\d*/, '');
 }
 
-function buildCanonicalPhoneValue(
-  formattedLocal: string,
+function buildCanonicalE164Value(
+  sanitizedInput: string,
   countryInfo: CountryInfo,
   validation: ReturnType<typeof validateInternationalPhone>
 ): string {
-  const trimmed = formattedLocal.trim();
-  if (!trimmed || !/\d/.test(trimmed)) return '';
-
-  if (validation.isValid && validation.formatted) {
-    return validation.formatted;
+  if (!sanitizedInput || !/\d/.test(sanitizedInput)) {
+    return '';
   }
 
-  if (trimmed.startsWith('+')) {
-    return trimmed;
+  if (validation.isValid && validation.e164) {
+    return validation.e164;
   }
 
-  return `${countryInfo.dialCode} ${trimmed}`;
+  if (sanitizedInput.startsWith('+') || sanitizedInput.startsWith('00')) {
+    return sanitizedInput;
+  }
+
+  return `${countryInfo.dialCode}${sanitizedInput}`;
 }
 
 export function PhoneInputWithCountry({
@@ -119,6 +151,7 @@ export function PhoneInputWithCountry({
   label,
   placeholder,
   defaultCountry = 'US',
+  allowTollFree = false,
   error,
   required = false,
   disabled = false,
@@ -131,7 +164,7 @@ export function PhoneInputWithCountry({
   );
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [localInput, setLocalInput] = useState(() => value || '');
+  const [localInput, setLocalInput] = useState(() => sanitizeE164Input(value || ''));
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -143,9 +176,10 @@ export function PhoneInputWithCountry({
       setLastEmitted(null);
     } else {
       setLastEmitted(null);
-      setLocalInput(value || '');
-      if (value && value.trim().startsWith('+')) {
-        const matchedCountry = detectCountryFromInternationalInput(value, selectedCountry);
+      const nextSanitized = sanitizeE164Input(value || '');
+      setLocalInput(nextSanitized);
+      if (nextSanitized.startsWith('+')) {
+        const matchedCountry = detectCountryFromInternationalInput(nextSanitized, selectedCountry);
         if (matchedCountry !== selectedCountry) {
           setSelectedCountry(matchedCountry);
         }
@@ -176,6 +210,11 @@ export function PhoneInputWithCountry({
     );
   }, [selectedCountry]);
 
+  const exampleE164 = useMemo(
+    () => getCountryExampleE164(currentCountry.code),
+    [currentCountry.code]
+  );
+
   // Filtered countries based on user search
   const filteredCountries = useMemo(() => {
     if (!searchQuery.trim()) return ALL_COUNTRIES;
@@ -188,13 +227,13 @@ export function PhoneInputWithCountry({
     );
   }, [searchQuery]);
 
-  // Handle typing inside phone input
+  // Handle typing / pasting inside phone input (strictly enforces E.164 characters)
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value;
+    const sanitized = sanitizeE164Input(e.target.value);
 
     let targetCountry = selectedCountry;
-    if (rawValue.trim().startsWith('+')) {
-      targetCountry = detectCountryFromInternationalInput(rawValue, selectedCountry);
+    if (sanitized.startsWith('+')) {
+      targetCountry = detectCountryFromInternationalInput(sanitized, selectedCountry);
       if (targetCountry !== selectedCountry) {
         setSelectedCountry(targetCountry);
       }
@@ -203,14 +242,10 @@ export function PhoneInputWithCountry({
     const targetCountryInfo =
       ALL_COUNTRIES.find((c) => c.code === targetCountry) || currentCountry;
 
-    // Format with AsYouType for display
-    const formatter = new AsYouType(targetCountry);
-    const formatted = formatter.input(rawValue);
-    setLocalInput(formatted);
+    setLocalInput(sanitized);
 
-    // Always emit value with country dial code so backend never receives ambiguous bare local digits
-    const validation = validateInternationalPhone(formatted, targetCountry);
-    const emittedValue = buildCanonicalPhoneValue(formatted, targetCountryInfo, validation);
+    const validation = validateInternationalPhone(sanitized, targetCountry, allowTollFree);
+    const emittedValue = buildCanonicalE164Value(sanitized, targetCountryInfo, validation);
     setLastEmitted(emittedValue);
     onChange(emittedValue, validation.isValid, targetCountry);
   };
@@ -218,54 +253,53 @@ export function PhoneInputWithCountry({
   // Select a new country from dropdown
   const handleSelectCountry = (country: CountryInfo) => {
     const oldDialCode = currentCountry.dialCode;
-    const hadExplicitPlus = localInput.trim().startsWith('+');
     const subscriberPart = stripDialCodePrefix(localInput, oldDialCode);
 
     setSelectedCountry(country.code);
     setIsOpen(false);
     setSearchQuery('');
 
-    let nextLocalInput = '';
-    if (!subscriberPart) {
-      nextLocalInput = `${country.dialCode} `;
-    } else if (hadExplicitPlus) {
-      const formatter = new AsYouType(country.code);
-      nextLocalInput = formatter.input(`${country.dialCode} ${subscriberPart}`);
-    } else {
-      const formatter = new AsYouType(country.code);
-      nextLocalInput = formatter.input(subscriberPart);
-    }
+    const nextLocalInput = subscriberPart
+      ? `${country.dialCode}${subscriberPart}`.slice(0, 16)
+      : country.dialCode;
 
     setLocalInput(nextLocalInput);
 
-    const validation = validateInternationalPhone(nextLocalInput, country.code);
-    const emittedValue = buildCanonicalPhoneValue(nextLocalInput, country, validation);
+    const validation = validateInternationalPhone(nextLocalInput, country.code, allowTollFree);
+    const emittedValue = buildCanonicalE164Value(nextLocalInput, country, validation);
     setLastEmitted(emittedValue);
     onChange(emittedValue, validation.isValid, country.code);
   };
 
   const validationResult = useMemo(() => {
     if (!localInput.trim()) return null;
-    return validateInternationalPhone(localInput, selectedCountry);
-  }, [localInput, selectedCountry]);
+    return validateInternationalPhone(localInput, selectedCountry, allowTollFree);
+  }, [localInput, selectedCountry, allowTollFree]);
+
+  const handleInputBlur = () => {
+    if (validationResult?.isValid && validationResult.e164 && localInput !== validationResult.e164) {
+      setLocalInput(validationResult.e164);
+    }
+    onBlur?.();
+  };
 
   return (
     <div className={`space-y-1.5 ${className}`}>
       {label && (
         <label
           htmlFor={id || name}
-          className="block font-mono text-xs uppercase font-bold text-[#111113] flex items-center justify-between"
+          className="block font-mono text-xs uppercase font-bold text-[#111113] flex items-center justify-between gap-2"
         >
           <span>
             {label} {required && <span className="text-[#FF4D00]">*</span>}
           </span>
           {validationResult && (
             <span
-              className={`text-[10px] uppercase font-mono tracking-wider font-semibold ${
+              className={`text-[10px] uppercase font-mono tracking-wider font-semibold shrink-0 ${
                 validationResult.isValid ? 'text-emerald-700' : 'text-[#FF4D00]'
               }`}
             >
-              {validationResult.isValid ? '✓ Valid International Format' : 'Invalid Number'}
+              {validationResult.isValid ? '✓ Valid E.164' : 'Invalid E.164'}
             </span>
           )}
         </label>
@@ -305,7 +339,7 @@ export function PhoneInputWithCountry({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search country or code (e.g. +44, UK)..."
+                    placeholder="Search country or code (e.g. +44, PK)..."
                     className="w-full font-mono text-xs pl-8 pr-3 py-1.5 border border-[#111113] bg-[#F8F7F4] text-[#111113] placeholder:text-[#111113]/40 focus:outline-hidden focus:border-[#FF4D00]"
                   />
                 </div>
@@ -349,32 +383,26 @@ export function PhoneInputWithCountry({
           )}
         </div>
 
-        {/* Raw Phone Number Input */}
+        {/* Raw E.164 Phone Number Input */}
         <div className="relative flex-1 flex items-center">
           <input
             id={id || name}
             name={name}
             type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            maxLength={16}
             disabled={disabled}
             value={localInput}
             onChange={handleInputChange}
-            onBlur={onBlur}
-            placeholder={
-              placeholder ||
-              `e.g. ${
-                currentCountry.code === 'US'
-                  ? '(555) 123-4567'
-                  : currentCountry.code === 'GB'
-                  ? '7911 123456'
-                  : '123456789'
-              }`
-            }
+            onBlur={handleInputBlur}
+            placeholder={placeholder || `e.g. ${exampleE164}`}
             className="w-full font-mono text-xs px-3.5 py-2.5 bg-transparent text-[#111113] placeholder:text-[#111113]/40 focus:outline-hidden disabled:opacity-50"
           />
         </div>
       </div>
 
-      {/* Validation / Field Error Message */}
+      {/* Validation / Field Error Message or E.164 Guidance */}
       {error ? (
         <p className="font-mono text-xs text-[#FF4D00] flex items-center gap-1.5 mt-1">
           <AlertCircle className="w-3 h-3 shrink-0" />
@@ -385,7 +413,12 @@ export function PhoneInputWithCountry({
           <AlertCircle className="w-3 h-3 shrink-0" />
           <span>{validationResult.error}</span>
         </p>
-      ) : null}
+      ) : (
+        <p className="font-mono text-[10px] text-[#111113]/55">
+          Standard E.164 format only: +[country code][number], e.g. {exampleE164}
+        </p>
+      )}
     </div>
   );
 }
+

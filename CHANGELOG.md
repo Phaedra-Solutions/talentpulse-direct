@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `'rejected'` (`Rejected / Archived`) to `PipelineStage`, Zod stage validation (`candidateStagePatchSchema`), `CandidateTable`, `CandidateDetailDrawer`, and SQL migration `supabase/migrations/20261125000001_add_rejected_pipeline_stage.sql` (with `schema.sql` parity and safe fallback if the PostgreSQL enum migration has not yet been applied).
   - Excluded `rejected` candidates from the default listing and active KPI totals; rejected/archived dossiers appear only when **Rejected / Archived** is explicitly selected from the **Pipeline Stage** dropdown filter.
   - Added a clickable 6-card active pipeline stage statistics bar (`Active Stages`, `New Lead`, `Vetted`, `Interviewing`, `Assigned`, `On Hold`) excluding rejected/archived candidates.
-- **Permission & API Documentation Updates**: Documented `/api/admin/storage-config`, `/api/admin/migrate-resumes`, `/api/admin/roles-tech-stats`, and `/api/technologies` bulk moderation (`PATCH`/`DELETE`) routes in `docs/PERMISSIONS_MATRIX.md` and `docs/FEATURES.md`.
+- **Permission & API Documentation Updates**: Documented `/api/admin/roles-tech-stats` and `/api/technologies` bulk moderation (`PATCH`/`DELETE`) routes in `docs/PERMISSIONS_MATRIX.md` and `docs/FEATURES.md`.
 
 ### Changed & Fixed
 - **Streamlined Candidate Dashboard Views (`/admin/dashboard`)**: Removed the Kanban board view, toggle button, and supporting stage-count query branches, keeping only Table and Card Dossier Grid views.
@@ -36,11 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Roles & Technologies Management & Deduplication (`/admin/roles`, `/api/technologies/merge`)**: Added technology Edit, Merge (atomically reassigning `role_technologies` & candidate stacks), and Delete/Force Delete controls, server pagination across roles and technology moderation queues, and multi-layer canonical + Damerau-Levenshtein typo deduplication (`canonical_key`).
 - **Database-Backed `robots.txt` & `llms.txt` (`/admin/seo`)**: Added editable textareas in the Robots, Sitemap & LLMs.txt tab persisted in `public.seo_settings` and served dynamically from `/robots.txt` and `/llms.txt`.
 - **Application Step 1 Duplicate Email/Phone Guard (`/apply`, `POST /api/candidates/check-exists`)**: Added zero-PII normalized email and international phone uniqueness verification at Step 1 that blocks progression and server submissions (`409 CANDIDATE_ALREADY_EXISTS` before resume upload) while directing returning candidates via CTA to OTP-verified `/candidate/update` (with `?email=` prefill).
-- **Supabase Migration Files (`supabase/migrations/`)**: Added missing incremental migrations for candidate performance/resume-transfer indexes (`20261116000001`), collision-safe `technologies.canonical_key` & pagination index (`20261116000002`), and `hire_requests` composite pagination index (`20261116000003`).
+- **Supabase Migration Files (`supabase/migrations/`)**: Added missing incremental migrations for candidate performance indexes (`20261116000001`), collision-safe `technologies.canonical_key` & pagination index (`20261116000002`), and `hire_requests` composite pagination index (`20261116000003`).
 
 ### Changed & Fixed
 - **Fixed Blank Production Hire Requests Listing (`/admin/hire-requests`)**: Routed admin listing, updates, and deletions through authenticated `/api/hire-requests` endpoints using the server-side Supabase service-role client instead of browser `anon` queries blocked by RLS.
-- **Removed Local Resume Cache Fallback**: Enforced strict `DO_SPACES_*` credential validation (returning HTTP `503 DO_SPACES_NOT_CONFIGURED` on empty/placeholder credentials) and added keyset-batched `npm run migrate:resumes` transfers to prevent statement timeouts.
+- **Removed Local Resume Cache Fallback**: Enforced strict `DO_SPACES_*` credential validation (returning HTTP `503 DO_SPACES_NOT_CONFIGURED` on empty/placeholder credentials).
 - **Dashboard & Track Listing Performance**: Fixed candidate dashboard pagination/KPI fetching so full production rosters load cleanly without timeouts or memory spikes.
 
 ---

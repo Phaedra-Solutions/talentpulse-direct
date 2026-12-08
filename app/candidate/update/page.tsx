@@ -20,6 +20,7 @@ import {
   updateCandidateAvailabilityRecord 
 } from '@/lib/candidate-store';
 import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { getResumeExtension, validateResumeFileClient } from '@/lib/resume-validation';
 import { Navbar } from '@/components/Navbar';
 import { 
   Clock, 
@@ -53,6 +54,7 @@ function CandidateUpdateContent() {
   // Resume replacement state
   const [newResumeFileName, setNewResumeFileName] = useState<string | null>(null);
   const [resumeUploadNotice, setResumeUploadNotice] = useState<string | null>(null);
+  const [resumeUploadError, setResumeUploadError] = useState<string | null>(null);
 
   // Secure Auth State (Supabase Email OTP)
   const [otpStep, setOtpStep] = useState<'input_email' | 'enter_otp' | 'authenticated'>('input_email');
@@ -258,19 +260,44 @@ function CandidateUpdateContent() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setResumeUploadNotice('File size exceeds 10MB limit. Please upload a smaller PDF or DOCX file.');
+    const check = validateResumeFileClient(file);
+    if (!check.valid) {
+      setResumeUploadError(
+        check.error ||
+          'Selected file does not meet format (.pdf, .doc, .docx) or 10MB size requirements.'
+      );
+      setResumeUploadNotice(null);
+      e.target.value = '';
       return;
     }
 
-    setNewResumeFileName(file.name);
-    setValue('resume_filename', file.name, { shouldValidate: true });
+    setResumeUploadError(null);
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const base64Data = event.target?.result as string;
+      let base64Data = (event.target?.result as string) || '';
+      const ext = getResumeExtension(file.name);
+      const canonicalMime =
+        ext === '.pdf'
+          ? 'application/pdf'
+          : ext === '.docx'
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'application/msword';
+
+      if (
+        base64Data.startsWith('data:application/octet-stream;') ||
+        base64Data.startsWith('data:;base64,')
+      ) {
+        base64Data = base64Data.replace(/^data:[^;]*;/, `data:${canonicalMime};`);
+      }
+
+      setNewResumeFileName(file.name);
+      setValue('resume_filename', file.name, { shouldValidate: true });
       setValue('resume_url', base64Data, { shouldValidate: true });
       setResumeUploadNotice(`Replacement file "${file.name}" staged. Saving will upload to DigitalOcean Spaces and delete old file.`);
+    };
+    reader.onerror = () => {
+      setResumeUploadError('Failed to read selected file. Please choose another PDF, DOC, or DOCX resume.');
     };
     reader.readAsDataURL(file);
   };
@@ -278,6 +305,7 @@ function CandidateUpdateContent() {
   const handleCancelResumeReplacement = () => {
     setNewResumeFileName(null);
     setResumeUploadNotice(null);
+    setResumeUploadError(null);
     setValue('resume_url', candidate?.resume_url || '', { shouldValidate: true });
     setValue('resume_filename', candidate?.resume_filename || '', { shouldValidate: true });
   };
@@ -663,10 +691,10 @@ function CandidateUpdateContent() {
                   <div className="flex items-center gap-2">
                     <label className="cursor-pointer btn-brutalist bg-white hover:bg-[#111113] hover:text-[#F8F7F4] text-xs py-2 px-3.5 flex items-center gap-2">
                       <UploadCloud className="w-4 h-4 text-[#FF4D00]" />
-                      <span>{newResumeFileName ? 'Change Replacement File' : 'Upload Updated Resume (PDF/DOCX)'}</span>
+                      <span>{newResumeFileName ? 'Change Replacement File' : 'Upload Updated Resume (PDF/DOC/DOCX, Max 10MB)'}</span>
                       <input
                         type="file"
-                        accept=".pdf,.docx,.doc"
+                        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                         onChange={handleResumeFileChange}
                         className="hidden"
                       />
@@ -684,6 +712,16 @@ function CandidateUpdateContent() {
                     )}
                   </div>
 
+                  {(resumeUploadError || errors.resume_url) && (
+                    <div
+                      role="alert"
+                      className="p-2.5 border-2 border-rose-600 bg-rose-50 font-mono text-[11px] text-rose-900 flex items-start gap-2 animate-in fade-in"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{resumeUploadError || errors.resume_url?.message}</span>
+                    </div>
+                  )}
+
                   {resumeUploadNotice && (
                     <div className="p-2.5 border border-[#FF4D00] bg-orange-50/80 font-mono text-[11px] text-[#111113] flex items-center gap-2 animate-in fade-in">
                       <FileCheck className="w-4 h-4 text-[#FF4D00] shrink-0" />
@@ -692,7 +730,7 @@ function CandidateUpdateContent() {
                   )}
 
                   <p className="font-mono text-[10px] text-[#111113]/60 uppercase leading-relaxed">
-                    Note: Updating your resume will store the new file in <strong className="text-[#111113]">Talent Pulse/{'{Month-Year}'}/candidate/</strong> and automatically purge the previously saved file from DigitalOcean storage. Files are kept private and cannot be accessed publicly.
+                    Mandatory Resume Policy: Profiles must retain a valid PDF, DOC, or DOCX resume (max 10MB). Updating your resume stores the new file in <strong className="text-[#111113]">Talent Pulse/{'{Month-Year}'}/candidate/</strong> and automatically purges the previously saved file from DigitalOcean storage.
                   </p>
                 </div>
               </div>

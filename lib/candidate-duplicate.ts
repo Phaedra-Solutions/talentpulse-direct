@@ -1,4 +1,4 @@
-import { parsePhoneNumber } from 'libphonenumber-js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Candidate } from '@/types/candidate';
 
@@ -53,7 +53,7 @@ export function parseNormalizedPhone(phone?: string | null): {
 
   if (intlCandidate) {
     try {
-      const parsed = parsePhoneNumber(intlCandidate);
+      const parsed = parsePhoneNumberFromString(intlCandidate);
       if (parsed) {
         return {
           raw,

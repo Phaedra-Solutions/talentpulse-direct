@@ -3,14 +3,8 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
-  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import crypto from 'crypto';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { getSigningSecret } from '../auth/admin-password';
 
 export interface DoSpacesConfig {
   endpoint: string;
@@ -19,9 +13,6 @@ export interface DoSpacesConfig {
   accessKey: string;
   secretKey: string;
 }
-
-const STORAGE_CONFIG_FILE = path.join(process.cwd(), 'data', 'storage-config.json');
-const SECRET_KEY_SALT = 'talentpulse-do-spaces-secrets-v1';
 
 export class DoSpacesConfigError extends Error {
   readonly code: string;
@@ -39,94 +30,20 @@ export class DoSpacesConfigError extends Error {
   }
 }
 
-// In-memory runtime config cache with file/env signature invalidation
+// In-memory runtime config cache with environment signature invalidation
 let cachedConfig: DoSpacesConfig | null = null;
 let cachedConfigSignature: string | null = null;
 let s3ClientInstanceVirtual: S3Client | null = null;
 let s3ClientInstancePathStyle: S3Client | null = null;
 
-function getFileStamp(filePath: string): string {
-  try {
-    if (!fs.existsSync(filePath)) return 'missing';
-    const stat = fs.statSync(filePath);
-    return `${stat.mtimeMs}:${stat.size}`;
-  } catch {
-    return 'err';
-  }
-}
-
 function getConfigSignature(): string {
-  const jwtSecretFile = path.join(process.cwd(), 'data', '.jwt_secret');
   return [
-    getFileStamp(STORAGE_CONFIG_FILE),
-    getFileStamp(getEncryptedSecretsPath()),
-    getFileStamp(jwtSecretFile),
     process.env.DO_SPACES_ENDPOINT || '',
     process.env.DO_SPACES_REGION || '',
     process.env.DO_SPACES_BUCKET || process.env.DO_SPACES_BUCKET_NAME || '',
     process.env.DO_SPACES_KEY || process.env.DO_SPACES_ACCESS_KEY_ID || '',
     process.env.DO_SPACES_SECRET || process.env.DO_SPACES_SECRET_ACCESS_KEY || '',
   ].join('|');
-}
-
-function getEncryptedSecretsPath(): string {
-  const candidates = [
-    path.join(os.homedir(), '.talentpulse'),
-    path.join(os.tmpdir(), '.talentpulse'),
-  ];
-  for (const dir of candidates) {
-    try {
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      }
-      fs.accessSync(dir, fs.constants.W_OK);
-      return path.join(dir, 'do-spaces.enc.json');
-    } catch {
-      // Try next directory
-    }
-  }
-  return path.join(os.tmpdir(), 'talentpulse-do-spaces.enc.json');
-}
-
-function deriveEncryptionKey(): Buffer {
-  return crypto.scryptSync(getSigningSecret(), SECRET_KEY_SALT, 32);
-}
-
-function encryptSecretPayload(payload: { accessKey: string; secretKey: string }): string {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', deriveEncryptionKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return JSON.stringify({
-    v: 1,
-    iv: iv.toString('base64'),
-    tag: tag.toString('base64'),
-    data: encrypted.toString('base64'),
-  });
-}
-
-function decryptSecretPayload(raw: string): { accessKey: string; secretKey: string } | null {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== 1 || !parsed.iv || !parsed.tag || !parsed.data) return null;
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      deriveEncryptionKey(),
-      Buffer.from(parsed.iv, 'base64')
-    );
-    decipher.setAuthTag(Buffer.from(parsed.tag, 'base64'));
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(parsed.data, 'base64')),
-      decipher.final(),
-    ]).toString('utf8');
-    const obj = JSON.parse(decrypted);
-    return {
-      accessKey: typeof obj.accessKey === 'string' ? obj.accessKey : '',
-      secretKey: typeof obj.secretKey === 'string' ? obj.secretKey : '',
-    };
-  } catch {
-    return null;
-  }
 }
 
 export function isMaskedOrEmptyCredential(value?: string): boolean {
@@ -158,46 +75,6 @@ function cleanCredentialValue(value?: string): string {
   if (!value || typeof value !== 'string') return '';
   // Trim whitespace and accidental surrounding quotes from copied credentials
   return value.trim().replace(/^["']|["']$/g, '').trim();
-}
-
-function writeNonSecretConfigFile(config: { endpoint: string; region: string; bucket: string }): void {
-  const dataDir = path.join(process.cwd(), 'data');
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-  fs.writeFileSync(
-    STORAGE_CONFIG_FILE,
-    JSON.stringify(
-      {
-        endpoint: config.endpoint,
-        region: config.region,
-        bucket: config.bucket,
-      },
-      null,
-      2
-    ) + '\n',
-    'utf8'
-  );
-}
-
-function writeEncryptedCredentials(accessKey: string, secretKey: string): void {
-  const encPath = getEncryptedSecretsPath();
-  const payload = encryptSecretPayload({ accessKey, secretKey });
-  fs.writeFileSync(encPath, payload, { encoding: 'utf8', mode: 0o600 });
-}
-
-function readEncryptedCredentials(): { accessKey: string; secretKey: string } {
-  const encPath = getEncryptedSecretsPath();
-  try {
-    if (fs.existsSync(encPath)) {
-      const raw = fs.readFileSync(encPath, 'utf8');
-      const parsed = decryptSecretPayload(raw);
-      if (parsed) return parsed;
-    }
-  } catch {
-    // Ignore read failure and fall back to env vars
-  }
-  return { accessKey: '', secretKey: '' };
 }
 
 /**
@@ -271,10 +148,7 @@ export function normalizeSpacesEndpoint(
 }
 
 /**
- * Loads DigitalOcean Spaces configuration.
- * Non-secret routing metadata is stored in data/storage-config.json.
- * Secret credentials are stored encrypted outside the repo in ~/.talentpulse/do-spaces.enc.json
- * (or loaded from DO_SPACES_* environment variables).
+ * Loads DigitalOcean Spaces configuration from environment variables (DO_SPACES_*).
  */
 export function getDoSpacesConfig(): DoSpacesConfig {
   const signature = getConfigSignature();
@@ -282,71 +156,19 @@ export function getDoSpacesConfig(): DoSpacesConfig {
     return cachedConfig;
   }
 
-  // Signature changed (e.g., data/storage-config.json or credentials removed/updated)
+  // Signature changed (e.g., env credentials removed or updated)
   s3ClientInstanceVirtual = null;
   s3ClientInstancePathStyle = null;
 
-  let fileConfig: Partial<DoSpacesConfig> = {};
-  try {
-    if (fs.existsSync(STORAGE_CONFIG_FILE)) {
-      const content = fs.readFileSync(STORAGE_CONFIG_FILE, 'utf8');
-      fileConfig = JSON.parse(content);
-    }
-  } catch (err) {
-    console.warn('[DO Spaces] Failed reading data/storage-config.json:', err);
-  }
-
-  const encryptedCreds = readEncryptedCredentials();
-
-  // Auto-migrate and strip any legacy plaintext keys from data/storage-config.json
-  const legacyAccessKey = cleanCredentialValue(fileConfig.accessKey);
-  const legacySecretKey = cleanCredentialValue(fileConfig.secretKey);
-  if ('accessKey' in fileConfig || 'secretKey' in fileConfig) {
-    try {
-      if (
-        (!encryptedCreds.accessKey && !isMaskedOrEmptyCredential(legacyAccessKey)) ||
-        (!encryptedCreds.secretKey && !isMaskedOrEmptyCredential(legacySecretKey))
-      ) {
-        const nextAccess = !isMaskedOrEmptyCredential(legacyAccessKey) ? legacyAccessKey : encryptedCreds.accessKey;
-        const nextSecret = !isMaskedOrEmptyCredential(legacySecretKey) ? legacySecretKey : encryptedCreds.secretKey;
-        if (nextAccess || nextSecret) {
-          writeEncryptedCredentials(nextAccess, nextSecret);
-          encryptedCreds.accessKey = nextAccess;
-          encryptedCreds.secretKey = nextSecret;
-        }
-      }
-      const normalizedLegacy = normalizeSpacesEndpoint(
-        fileConfig.endpoint || process.env.DO_SPACES_ENDPOINT || 'https://nyc3.digitaloceanspaces.com',
-        fileConfig.bucket || process.env.DO_SPACES_BUCKET || process.env.DO_SPACES_BUCKET_NAME || 'talent-pulse-storage',
-        fileConfig.region || process.env.DO_SPACES_REGION || 'nyc3'
-      );
-      writeNonSecretConfigFile({
-        endpoint: normalizedLegacy.endpoint,
-        region: normalizedLegacy.region,
-        bucket: (fileConfig.bucket || process.env.DO_SPACES_BUCKET || process.env.DO_SPACES_BUCKET_NAME || 'talent-pulse-storage').trim(),
-      });
-    } catch (migrationErr) {
-      console.warn('[DO Spaces] Failed stripping legacy keys from storage-config.json:', migrationErr);
-    }
-  }
-
-  const rawEndpoint = fileConfig.endpoint || process.env.DO_SPACES_ENDPOINT || 'https://nyc3.digitaloceanspaces.com';
-  const rawRegion = fileConfig.region || process.env.DO_SPACES_REGION || 'nyc3';
-  const bucket = fileConfig.bucket || process.env.DO_SPACES_BUCKET || process.env.DO_SPACES_BUCKET_NAME || 'talent-pulse-storage';
+  const rawEndpoint = process.env.DO_SPACES_ENDPOINT || 'https://nyc3.digitaloceanspaces.com';
+  const rawRegion = process.env.DO_SPACES_REGION || 'nyc3';
+  const bucket = process.env.DO_SPACES_BUCKET || process.env.DO_SPACES_BUCKET_NAME || 'talent-pulse-storage';
 
   const envAccessKey = cleanCredentialValue(process.env.DO_SPACES_KEY || process.env.DO_SPACES_ACCESS_KEY_ID || '');
   const envSecretKey = cleanCredentialValue(process.env.DO_SPACES_SECRET || process.env.DO_SPACES_SECRET_ACCESS_KEY || '');
 
-  const rawAccessKey = !isMaskedOrEmptyCredential(encryptedCreds.accessKey)
-    ? encryptedCreds.accessKey
-    : !isMaskedOrEmptyCredential(envAccessKey)
-      ? envAccessKey
-      : '';
-  const rawSecretKey = !isMaskedOrEmptyCredential(encryptedCreds.secretKey)
-    ? encryptedCreds.secretKey
-    : !isMaskedOrEmptyCredential(envSecretKey)
-      ? envSecretKey
-      : '';
+  const rawAccessKey = !isMaskedOrEmptyCredential(envAccessKey) ? envAccessKey : '';
+  const rawSecretKey = !isMaskedOrEmptyCredential(envSecretKey) ? envSecretKey : '';
 
   const normalized = normalizeSpacesEndpoint(rawEndpoint, bucket, rawRegion);
 
@@ -427,67 +249,6 @@ export function formatDoSpacesError(
   }
 
   return `Connection failed with HTTP ${httpStatus || 400}: Verification failed against DigitalOcean Spaces bucket "${bucket}". Please check Access Key, Secret Key, and Bucket Name.`;
-}
-
-/**
- * Save new Spaces configuration:
- * - Non-secret endpoint/region/bucket go to data/storage-config.json
- * - Secret accessKey/secretKey are AES-256-GCM encrypted outside the codebase
- */
-export function saveDoSpacesConfig(newConfig: Partial<DoSpacesConfig>): DoSpacesConfig {
-  const current = getDoSpacesConfig();
-  const bucket = newConfig.bucket !== undefined && newConfig.bucket.trim().length > 0
-    ? newConfig.bucket.trim()
-    : current.bucket;
-  const rawRegion = newConfig.region !== undefined && newConfig.region.trim().length > 0
-    ? newConfig.region.trim()
-    : current.region;
-  const rawEndpoint = newConfig.endpoint !== undefined && newConfig.endpoint.trim().length > 0
-    ? newConfig.endpoint.trim()
-    : current.endpoint;
-
-  const normalized = normalizeSpacesEndpoint(rawEndpoint, bucket, rawRegion);
-
-  // Preserve existing accessKey if new one is empty or masked
-  let mergedAccessKey = current.accessKey;
-  if (newConfig.accessKey !== undefined && !isMaskedOrEmptyCredential(newConfig.accessKey)) {
-    mergedAccessKey = cleanCredentialValue(newConfig.accessKey);
-  }
-
-  // Preserve existing secretKey if new one is empty or masked
-  let mergedSecretKey = current.secretKey;
-  if (newConfig.secretKey !== undefined && !isMaskedOrEmptyCredential(newConfig.secretKey)) {
-    mergedSecretKey = cleanCredentialValue(newConfig.secretKey);
-  }
-
-  const merged: DoSpacesConfig = {
-    endpoint: normalized.endpoint,
-    region: normalized.region,
-    bucket,
-    accessKey: mergedAccessKey,
-    secretKey: mergedSecretKey,
-  };
-
-  try {
-    writeNonSecretConfigFile({
-      endpoint: merged.endpoint,
-      region: merged.region,
-      bucket: merged.bucket,
-    });
-    if (merged.accessKey || merged.secretKey) {
-      writeEncryptedCredentials(merged.accessKey, merged.secretKey);
-    }
-  } catch (err) {
-    console.warn('[DO Spaces] Failed saving config:', err instanceof Error ? err.message : err);
-  }
-
-  // Invalidate cache and client instances
-  cachedConfig = merged;
-  cachedConfigSignature = getConfigSignature();
-  s3ClientInstanceVirtual = null;
-  s3ClientInstancePathStyle = null;
-
-  return merged;
 }
 
 function isPlaceholderBucket(bucket?: string): boolean {
@@ -585,156 +346,6 @@ export function getDoSpacesClient(customConfig?: Partial<DoSpacesConfig>, forceP
     );
   }
   return s3ClientInstanceVirtual;
-}
-
-/**
- * Tests connection to the DigitalOcean Spaces bucket.
- * Tests virtual-host style first, with fallback to path-style addressing if SSL hostname mismatch occurs.
- * If bucket listing is restricted, tests write probe to confirm access.
- */
-export async function testDoSpacesConnection(testConfig?: Partial<DoSpacesConfig>): Promise<{
-  success: boolean;
-  message: string;
-  bucket?: string;
-  endpoint?: string;
-}> {
-  const stored = getDoSpacesConfig();
-  const base = testConfig ? { ...stored, ...testConfig } : stored;
-  const normalized = normalizeSpacesEndpoint(base.endpoint, base.bucket, base.region);
-
-  const hasNewAccessKey = Boolean(testConfig?.accessKey && !isMaskedOrEmptyCredential(testConfig.accessKey));
-  const hasNewSecretKey = Boolean(testConfig?.secretKey && !isMaskedOrEmptyCredential(testConfig.secretKey));
-
-  // Unmask credentials if omitted, but prevent testing a new Access Key against a stale Secret Key
-  const resolvedAccessKey = hasNewAccessKey
-    ? cleanCredentialValue(testConfig!.accessKey)
-    : stored.accessKey;
-  const resolvedSecretKey = hasNewSecretKey
-    ? cleanCredentialValue(testConfig!.secretKey)
-    : stored.secretKey;
-
-  if (hasNewAccessKey && !hasNewSecretKey && resolvedAccessKey !== stored.accessKey && stored.secretKey) {
-    return {
-      success: false,
-      message: 'When entering a new Access Key ID, please also enter its matching Secret Access Key so the pair can be verified together.',
-      bucket: base.bucket,
-      endpoint: normalized.endpoint,
-    };
-  }
-
-  const config = {
-    ...base,
-    endpoint: normalized.endpoint,
-    region: normalized.region,
-    accessKey: resolvedAccessKey,
-    secretKey: resolvedSecretKey,
-  };
-
-  if (
-    isMaskedOrEmptyCredential(config.accessKey) ||
-    isMaskedOrEmptyCredential(config.secretKey) ||
-    isPlaceholderBucket(config.bucket)
-  ) {
-    return {
-      success: false,
-      message: 'Valid Access Key, Secret Key, and Bucket Name are required (empty or placeholder values are not allowed).',
-      bucket: config.bucket,
-      endpoint: config.endpoint,
-    };
-  }
-
-  // Detect accidental Personal Access Token (starts with dop_v1_)
-  if (config.accessKey.startsWith('dop_v1_')) {
-    return {
-      success: false,
-      message: 'Invalid key type: The Access Key entered is a Personal Access Token (starts with dop_v1_). DigitalOcean Spaces requires a "Spaces Access Key". Go to DigitalOcean Cloud Console > API > Spaces Keys to generate an Access Key and Secret Key.',
-      bucket: config.bucket,
-      endpoint: config.endpoint,
-    };
-  }
-
-  let lastError: any = null;
-
-  // 1. Try standard virtual-host addressing
-  try {
-    const s3 = getDoSpacesClient(config, false);
-    await s3.send(new ListObjectsV2Command({
-      Bucket: config.bucket,
-      MaxKeys: 1,
-    }));
-
-    return {
-      success: true,
-      message: `Successfully connected to DigitalOcean Spaces bucket "${config.bucket}" (${config.endpoint}).`,
-      bucket: config.bucket,
-      endpoint: config.endpoint,
-    };
-  } catch (err: any) {
-    lastError = err;
-    const isTlsOrHostnameError = 
-      err?.message?.includes('altnames') || 
-      err?.message?.includes('certificate') || 
-      err?.code === 'ERR_TLS_CERT_ALTNAME_INVALID' ||
-      err?.name === 'PermanentRedirect';
-
-    // 2. If TLS altname or hostname mismatch, fallback to path-style addressing
-    if (isTlsOrHostnameError) {
-      try {
-        const s3PathStyle = getDoSpacesClient(config, true);
-        await s3PathStyle.send(new ListObjectsV2Command({
-          Bucket: config.bucket,
-          MaxKeys: 1,
-        }));
-
-        return {
-          success: true,
-          message: `Successfully connected to DigitalOcean Spaces bucket "${config.bucket}" via path-style endpoint.`,
-          bucket: config.bucket,
-          endpoint: config.endpoint,
-        };
-      } catch (pathErr: any) {
-        lastError = pathErr;
-      }
-    }
-
-    // 3. If listing is restricted (AccessDenied 403), check if object write is permitted via probe
-    if (lastError?.name === 'AccessDenied' || lastError?.$metadata?.httpStatusCode === 403) {
-      try {
-        const s3 = getDoSpacesClient(config, false);
-        const probeKey = 'Talent Pulse/.connection-test';
-        await s3.send(new PutObjectCommand({
-          Bucket: config.bucket,
-          Key: probeKey,
-          Body: Buffer.from('connection test probe'),
-          ContentType: 'text/plain',
-        }));
-        await s3.send(new DeleteObjectCommand({
-          Bucket: config.bucket,
-          Key: probeKey,
-        }));
-
-        return {
-          success: true,
-          message: `Successfully verified write & delete access to DigitalOcean Spaces bucket "${config.bucket}".`,
-          bucket: config.bucket,
-          endpoint: config.endpoint,
-        };
-      } catch (probeErr: any) {
-        if (probeErr && probeErr.name !== 'Unknown') {
-          lastError = probeErr;
-        }
-      }
-    }
-
-    const formatted = formatDoSpacesError(lastError, config);
-    console.warn(`[DO Spaces] Connection test failed: ${formatted}`);
-    return {
-      success: false,
-      message: formatted,
-      bucket: config.bucket,
-      endpoint: config.endpoint,
-    };
-  }
 }
 
 /**

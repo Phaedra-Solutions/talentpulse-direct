@@ -11,6 +11,7 @@ import {
 import { getRolesPaginated } from '@/lib/roles-tech-store';
 import { requireAdminAuth } from '@/lib/auth/server-auth';
 import { canAccessHireRequests } from '@/lib/auth/permissions';
+import { validateStrictE164Phone } from '@/lib/countries-data';
 
 const ALLOWED_HIRE_STATUS_FILTERS = new Set<HireRequestFilterStatus>([
   'active',
@@ -131,7 +132,13 @@ export async function POST(request: NextRequest) {
     );
     const roleTitle = matchedRole ? matchedRole.title : parsed.data.role_id;
 
-    const newRequest = await createHireRequest(parsed.data, roleTitle);
+    const phoneCheck = validateStrictE164Phone(parsed.data.client_phone, { allowTollFree: true });
+    const normalizedPayload = {
+      ...parsed.data,
+      client_phone: phoneCheck.e164 || parsed.data.client_phone.trim(),
+    };
+
+    const newRequest = await createHireRequest(normalizedPayload, roleTitle);
 
     return NextResponse.json(
       {

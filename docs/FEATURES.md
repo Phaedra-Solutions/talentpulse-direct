@@ -56,7 +56,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 
 ### Domain 2: Public Candidate Application Portal (`/apply`)
 *   **2.1 Multi-Step Intake Engine**:
-    *   **Identity & Portfolio**: Full Name, Email, International Phone Picker (`components/PhoneInputWithCountry.tsx` + `libphonenumber-js`), LinkedIn, GitHub, and Portfolio URLs.
+    *   **Identity & Portfolio**: Full Name, Email, Strict E.164 International Phone Picker (`components/PhoneInputWithCountry.tsx` + `libphonenumber-js/max`), LinkedIn, GitHub, and Portfolio URLs.
     *   **Track & Technology Stack**: Dynamic primary role selection loaded from Supabase, work mode preferences (`remote`, `hybrid`, `onsite`), and interactive technology autocomplete (`components/TechAutocomplete.tsx`) supporting custom tech submissions (`pending` moderation queue).
     *   **Timezone & Availability**: Home timezone selector, target regions (`USA`, `Europe`, `Asia`, `APAC`), daily overlap hours (`2–12`), availability status (`available_now`, `available_soon`, `part_time_only`, `busy`), available-from date, and English proficiency (`native_fluent`, `professional`, `intermediate`).
     *   **Resume Upload & Pitch**: Direct PDF/DOC/DOCX file upload (up to 10 MB with inline validation, no blocking `window.alert` popups), written engineering pitch, and optional Loom/YouTube pitch video URL.
@@ -75,7 +75,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
     *   Client identification with shared client + server Zod limits (`HIRE_REQUEST_LIMITS`), `maxLength` guards, anti-gibberish/unbroken-token validation, and live character counters:
         *   **Business / Company Name (`2–80` chars)**: Valid corporate characters, minimum alphanumeric content, unbroken token limit (`40` chars), and repeated-character/loop protection.
         *   **Contact Person Full Name (`2–60` chars)**: Letters, spaces, hyphens, periods, and apostrophes only (no numbers/symbols), minimum 2 letters, unbroken token limit (`35` chars), and repeated-character guard.
-        *   **Corporate Email (`<= 120` chars)**, Phone Number (`6–24` chars), Country (`2–80` chars), and optional **Contract Scope & Technical Requirements** (`20–2,000` chars when provided, rejecting HTML/script tags and unbroken gibberish tokens).
+        *   **Corporate Email (`<= 120` chars)**, Strict E.164 Phone Number (`8–16` chars validated via `libphonenumber-js/max`), Country (`2–80` chars), and optional **Contract Scope & Technical Requirements** (`20–2,000` chars when provided, rejecting HTML/script tags and unbroken gibberish tokens).
 *   **3.2 Dual-Consent Commercial Gating**:
     *   Separate explicit checkboxes for Terms of Use and Privacy Policy with persisted consent timestamps.
 *   **3.3 Instant Dispatch (`POST /api/hire-requests`)**:
@@ -93,7 +93,7 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
 
 ---
 
-### Domain 5: Recruiter Command Center & Resume Storage (`/admin/dashboard`)
+### Domain 5: Recruiter Command Center (`/admin/dashboard`)
 *   **5.1 High-Density Candidate Views & Active Stage Analytics**:
     *   **Analytics & Active Stage Statistics**: Dual Brutalist KPI bars displaying pool summary counters (`Total Active Pool`, `Available Now`, `With Video Pitch`, `Resumes Stored`) and clickable active pipeline stage counts (`Active Stages`, `New Lead`, `Vetted`, `Interviewing`, `Assigned`, `On Hold`) excluding `Rejected / Archived` candidates.
     *   **Default Exclusion of Rejected / Archived Candidates**: Candidates marked `Rejected / Archived` (`rejected`) are excluded from the default listing and active statistics, and are accessible only by explicitly selecting `Rejected / Archived` from the **Pipeline Stage** dropdown filter.
@@ -104,12 +104,11 @@ Unlike traditional applicant tracking systems (ATS), TalentPulse operates on an 
     *   **Technical Resume / Artifact Preview**: Displays attached resume filenames and private Spaces object paths paired with a cache-busted `View PDF` link (`&v={updated_at}`).
     *   Embedded YouTube/Loom video pitch preview and quick-copy email/contact actions.
 *   **5.3 Private DigitalOcean Spaces Storage & Proxy (`/api/candidates/resume`)**:
-    *   **Endpoint Normalization & Strict Credential Enforcement**: Ensures S3 requests target clean regional endpoints (`https://{region}.digitaloceanspaces.com`) without TLS certificate altname mismatches, with automatic path-style fallback, `WHEN_REQUIRED` checksum configuration for `@aws-sdk/client-s3` compatibility, and automatic runtime config invalidation when config files or env values change. Local disk/in-memory fallbacks are disabled—empty or `.env.example` placeholder credentials reject immediately with `DO_SPACES_NOT_CONFIGURED` (HTTP `503`).
+    *   **Endpoint Normalization & Strict Credential Enforcement**: Ensures S3 requests target clean regional endpoints (`https://{region}.digitaloceanspaces.com`) without TLS certificate altname mismatches, with automatic path-style fallback, `WHEN_REQUIRED` checksum configuration for `@aws-sdk/client-s3` compatibility, and automatic runtime config invalidation when `DO_SPACES_*` environment variables change. Local disk/in-memory fallbacks are disabled—empty or `.env.example` placeholder credentials reject immediately with `DO_SPACES_NOT_CONFIGURED` (HTTP `503`).
     *   **Actionable S3 Diagnostics**: Formats S3 errors (such as `InvalidAccessKeyId`, `SignatureDoesNotMatch`, and `NoSuchBucket`) into clear errors with explicit error codes without triggering unhandled runtime error overlays.
     *   **Private Proxy Streaming (`/api/candidates/resume`)**: Streams private PDF/DOC/DOCX objects using `Cache-Control: private, no-store, no-cache, must-revalidate` and `Pragma: no-cache`, returning `403` to unauthorized external requests.
-*   **5.4 Server Pagination & Batched Resume Migration**:
+*   **5.4 Server Pagination**:
     *   Paginated `/admin/dashboard` queries with indexed KPI counters prevent database memory exhaustion at 400+ candidate scale.
-    *   `npm run migrate:resumes` (`scripts/migrate-resumes-to-do-spaces.ts`) transfers legacy candidate resumes in keyset/cursor batches backed by `idx_candidates_pending_resume_migration`, preventing PostgreSQL statement timeouts.
 *   **5.5 Bulk Data Exporting**:
     *   **Native Excel (`.xlsx`) & CSV**: Formatted candidate exports with dynamic column widths, restricted to HR Executives and Super Admins.
 

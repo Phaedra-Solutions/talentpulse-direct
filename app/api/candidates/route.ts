@@ -6,7 +6,6 @@ import { getAuthenticatedAdmin, requireAdminAuth } from '@/lib/auth/server-auth'
 import { canAccessCandidatePipeline } from '@/lib/auth/permissions';
 import { 
   uploadResumeToSpaces, 
-  deleteResumeFromSpaces, 
   buildResumeStorageKey 
 } from '@/lib/storage/do-spaces';
 import { canonicalTechKey, deduplicateTechStack } from '@/lib/tech-normalization';
@@ -15,6 +14,12 @@ import {
   findExistingCandidateMatch,
   normalizeCandidateEmail,
 } from '@/lib/candidate-duplicate';
+import { validateStrictE164Phone } from '@/lib/countries-data';
+import {
+  validateDecodedResumeBuffer,
+  validateResumePayloadValue,
+} from '@/lib/resume-validation';
+import { ZodError } from 'zod';
 
 function parseBase64FileData(dataUri: string): { buffer: Buffer; mimeType: string } | null {
   if (!dataUri || typeof dataUri !== 'string' || !dataUri.startsWith('data:')) return null;
@@ -803,6 +808,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validated = candidateApplicationSchema.parse(body);
     const normalizedEmail = normalizeCandidateEmail(validated.email);
+    const phoneValidation = validateStrictE164Phone(validated.phone_number);
+    const canonicalPhone = phoneValidation.e164 || validated.phone_number.trim();
     const supabase = getSupabaseServerClient();
     const activeSupabase = isServerSupabaseConfigured ? supabase : null;
 
@@ -811,7 +818,7 @@ export async function POST(req: NextRequest) {
       activeSupabase,
       {
         email: normalizedEmail,
-        phone_number: validated.phone_number,
+        phone_number: canonicalPhone,
       },
       INITIAL_MOCK_CANDIDATES
     );
@@ -836,27 +843,66 @@ export async function POST(req: NextRequest) {
 
     const candidateId = crypto.randomUUID();
 
-    let resumeStorageKey = validated.resume_url;
-    if (validated.resume_url && validated.resume_url.startsWith('data:')) {
-      const parsed = parseBase64FileData(validated.resume_url);
-      if (parsed) {
-        const uploadRes = await uploadResumeToSpaces({
-          fileBuffer: parsed.buffer,
-          filename: validated.resume_filename || 'Candidate_Resume.pdf',
-          contentType: parsed.mimeType,
-          candidateId,
-        });
-        if (uploadRes.success) {
-          resumeStorageKey = uploadRes.storageKey;
-        } else {
-          return NextResponse.json(
-            {
-              error: uploadRes.error || 'Failed to store resume in DigitalOcean Spaces',
-              code: uploadRes.code || 'DO_SPACES_UPLOAD_FAILED',
-            },
-            { status: uploadRes.statusCode || 502 }
-          );
-        }
+    let resumeStorageKey = (validated.resume_url || '').trim();
+    const resumePayloadCheck = validateResumePayloadValue(
+      resumeStorageKey,
+      validated.resume_filename
+    );
+    if (!resumePayloadCheck.valid) {
+      return NextResponse.json(
+        {
+          error:
+            resumePayloadCheck.error ||
+            'Mandatory: Please upload a valid Resume/CV (PDF, DOC, or DOCX, max 10MB).',
+          code: 'INVALID_RESUME',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (resumeStorageKey.startsWith('data:')) {
+      const parsed = parseBase64FileData(resumeStorageKey);
+      if (!parsed) {
+        return NextResponse.json(
+          {
+            error: 'Invalid resume file encoding. Please upload a valid PDF, DOC, or DOCX file (max 10MB).',
+            code: 'INVALID_RESUME',
+          },
+          { status: 400 }
+        );
+      }
+
+      const bufferCheck = validateDecodedResumeBuffer(
+        parsed.buffer,
+        parsed.mimeType,
+        validated.resume_filename
+      );
+      if (!bufferCheck.valid) {
+        return NextResponse.json(
+          {
+            error: bufferCheck.error || 'Resume file does not meet format or 10MB size requirements.',
+            code: 'INVALID_RESUME',
+          },
+          { status: 400 }
+        );
+      }
+
+      const uploadRes = await uploadResumeToSpaces({
+        fileBuffer: parsed.buffer,
+        filename: validated.resume_filename || 'Candidate_Resume.pdf',
+        contentType: bufferCheck.resolvedMimeType,
+        candidateId,
+      });
+      if (uploadRes.success) {
+        resumeStorageKey = uploadRes.storageKey;
+      } else {
+        return NextResponse.json(
+          {
+            error: uploadRes.error || 'Failed to store resume in DigitalOcean Spaces',
+            code: uploadRes.code || 'DO_SPACES_UPLOAD_FAILED',
+          },
+          { status: uploadRes.statusCode || 502 }
+        );
       }
     }
 
@@ -865,6 +911,7 @@ export async function POST(req: NextRequest) {
     const candidateData = {
       ...validated,
       email: normalizedEmail,
+      phone_number: canonicalPhone,
       tech_stack: normalizedTechStack,
       id: candidateId,
       resume_url: resumeStorageKey,
@@ -918,6 +965,16 @@ export async function POST(req: NextRequest) {
     }, { status: 201 });
 
   } catch (err: any) {
+    if (err instanceof ZodError) {
+      const firstIssue = err.issues[0];
+      return NextResponse.json(
+        {
+          error: firstIssue?.message || 'Validation failed. Please review your entries.',
+          issues: err.issues,
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: err.message || 'Validation failed' }, { status: 400 });
   }
 }
@@ -982,32 +1039,84 @@ export async function PATCH(req: NextRequest) {
       delete updates.resume_url;
     }
 
-    // Handle resume replacement or deletion
-    if (updates.resume_url && updates.resume_url.startsWith('data:')) {
+    // Resume cannot be cleared to empty/null on a candidate profile
+    if (
+      'resume_url' in updates &&
+      (updates.resume_url === null ||
+        (typeof updates.resume_url === 'string' && updates.resume_url.trim() === ''))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Resume/CV is mandatory and cannot be empty. Please upload a PDF, DOC, or DOCX file (max 10MB).',
+          code: 'RESUME_REQUIRED',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Self-service candidates without an existing resume on record must supply one when saving updates
+    if (
+      !isAdmin &&
+      !updates.resume_url &&
+      (!existingCandidate?.resume_url || String(existingCandidate.resume_url).trim() === '')
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Mandatory: Your profile does not have a resume attached yet. Please upload a PDF, DOC, or DOCX resume (max 10MB).',
+          code: 'RESUME_REQUIRED',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Handle resume replacement with 10MB + format validation
+    if (updates.resume_url && typeof updates.resume_url === 'string' && updates.resume_url.startsWith('data:')) {
       const parsed = parseBase64FileData(updates.resume_url);
-      if (parsed) {
-        const uploadRes = await uploadResumeToSpaces({
-          fileBuffer: parsed.buffer,
-          filename: updates.resume_filename || existingCandidate?.resume_filename || 'Candidate_Resume.pdf',
-          contentType: parsed.mimeType,
-          candidateId: targetCandId,
-          oldResumeKey, // Automatically deletes old file from DigitalOcean Spaces
-        });
-        if (uploadRes.success) {
-          updates.resume_url = uploadRes.storageKey;
-        } else {
-          return NextResponse.json(
-            {
-              error: uploadRes.error || 'Failed to store replacement resume in DigitalOcean Spaces',
-              code: uploadRes.code || 'DO_SPACES_UPLOAD_FAILED',
-            },
-            { status: uploadRes.statusCode || 502 }
-          );
-        }
+      if (!parsed) {
+        return NextResponse.json(
+          {
+            error: 'Invalid resume file encoding. Please upload a valid PDF, DOC, or DOCX file (max 10MB).',
+            code: 'INVALID_RESUME',
+          },
+          { status: 400 }
+        );
       }
-    } else if (updates.resume_url === '' && oldResumeKey && oldResumeKey.startsWith('Talent Pulse/')) {
-      // Resume removed: delete old file from DO Spaces
-      await deleteResumeFromSpaces(oldResumeKey);
+
+      const bufferCheck = validateDecodedResumeBuffer(
+        parsed.buffer,
+        parsed.mimeType,
+        updates.resume_filename || existingCandidate?.resume_filename
+      );
+      if (!bufferCheck.valid) {
+        return NextResponse.json(
+          {
+            error: bufferCheck.error || 'Resume file does not meet format or 10MB size requirements.',
+            code: 'INVALID_RESUME',
+          },
+          { status: 400 }
+        );
+      }
+
+      const uploadRes = await uploadResumeToSpaces({
+        fileBuffer: parsed.buffer,
+        filename: updates.resume_filename || existingCandidate?.resume_filename || 'Candidate_Resume.pdf',
+        contentType: bufferCheck.resolvedMimeType,
+        candidateId: targetCandId,
+        oldResumeKey, // Automatically deletes old file from DigitalOcean Spaces
+      });
+      if (uploadRes.success) {
+        updates.resume_url = uploadRes.storageKey;
+      } else {
+        return NextResponse.json(
+          {
+            error: uploadRes.error || 'Failed to store replacement resume in DigitalOcean Spaces',
+            code: uploadRes.code || 'DO_SPACES_UPLOAD_FAILED',
+          },
+          { status: uploadRes.statusCode || 502 }
+        );
+      }
     }
 
     if (supabase && isServerSupabaseConfigured) {

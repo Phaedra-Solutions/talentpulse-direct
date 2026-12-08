@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validateStrictE164Phone } from '@/lib/countries-data';
 
 export type HireRequestStatus =
   | 'new'
@@ -29,8 +30,8 @@ export const HIRE_REQUEST_LIMITS = {
   EXPECTED_COST_MIN: 2,
   EXPECTED_COST_MAX: 50,
   CLIENT_EMAIL_MAX: 120,
-  CLIENT_PHONE_MIN: 6,
-  CLIENT_PHONE_MAX: 24,
+  CLIENT_PHONE_MIN: 8,
+  CLIENT_PHONE_MAX: 16,
   COUNTRY_MIN: 2,
   COUNTRY_MAX: 80,
   TIMELINE_MAX: 60,
@@ -149,12 +150,23 @@ export const hireRequestFormSchema = z.object({
     .trim()
     .min(
       HIRE_REQUEST_LIMITS.CLIENT_PHONE_MIN,
-      'Please provide a valid international phone number with country code'
+      'Please provide a valid phone number in international E.164 format (e.g. +12015550123)'
     )
     .max(
       HIRE_REQUEST_LIMITS.CLIENT_PHONE_MAX,
-      `Phone number cannot exceed ${HIRE_REQUEST_LIMITS.CLIENT_PHONE_MAX} characters`
-    ),
+      `E.164 phone number cannot exceed ${HIRE_REQUEST_LIMITS.CLIENT_PHONE_MAX} characters`
+    )
+    .superRefine((val, ctx) => {
+      const result = validateStrictE164Phone(val, { allowTollFree: true });
+      if (!result.isValid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            result.error ||
+            'Please provide a valid international E.164 phone number (e.g. +12015550123)',
+        });
+      }
+    }),
   country: z
     .string()
     .trim()

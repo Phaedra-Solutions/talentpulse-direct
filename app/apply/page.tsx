@@ -21,6 +21,8 @@ import { getRolesList, getTopTechnologiesForRole } from '@/lib/roles-tech-store'
 import { Navbar } from '@/components/Navbar';
 import { TechAutocomplete } from '@/components/TechAutocomplete';
 import { PhoneInputWithCountry } from '@/components/PhoneInputWithCountry';
+import { validateStrictE164Phone } from '@/lib/countries-data';
+import { getResumeExtension, validateResumeFileClient } from '@/lib/resume-validation';
 import { 
   CheckCircle2, 
   ArrowRight, 
@@ -64,6 +66,8 @@ function ApplyFormContent() {
   const [selectedTechs, setSelectedTechs] = useState<string[]>(['Python', 'TypeScript', 'Docker']);
   const [customTechTags, setCustomTechTags] = useState<string[]>([]);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [resumeFilePrompt, setResumeFilePrompt] = useState<string | null>(null);
+  const [isDraggingResume, setIsDraggingResume] = useState(false);
 
   const {
     register,
@@ -73,6 +77,8 @@ function ApplyFormContent() {
     watch,
     getValues,
     setValue,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm<CandidateApplicationFormValues>({
     resolver: zodResolver(candidateApplicationSchema) as any,
@@ -139,30 +145,75 @@ function ApplyFormContent() {
     loadRoleTechs();
   }, [formValues.primary_role]);
 
+  const processResumeFile = (file: File) => {
+    const check = validateResumeFileClient(file);
+    if (!check.valid) {
+      const msg =
+        check.error ||
+        'Selected file does not meet format (.pdf, .doc, .docx) or 10MB size requirements.';
+      setResumeFilePrompt(msg);
+      setError('resume_url', { type: 'manual', message: msg });
+      setSubmitError(null);
+      return false;
+    }
+
+    setSubmitError(null);
+    setResumeFilePrompt(null);
+    clearErrors('resume_url');
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      let base64Data = (event.target?.result as string) || '';
+      const ext = getResumeExtension(file.name);
+      const canonicalMime =
+        ext === '.pdf'
+          ? 'application/pdf'
+          : ext === '.docx'
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'application/msword';
+
+      if (
+        base64Data.startsWith('data:application/octet-stream;') ||
+        base64Data.startsWith('data:;base64,')
+      ) {
+        base64Data = base64Data.replace(/^data:[^;]*;/, `data:${canonicalMime};`);
+      }
+
+      setUploadedFileName(file.name);
+      setValue('resume_filename', file.name, { shouldValidate: true });
+      setValue('resume_url', base64Data, { shouldValidate: true });
+    };
+    reader.onerror = () => {
+      const msg = 'Failed to read the selected resume file. Please try another PDF, DOC, or DOCX file.';
+      setResumeFilePrompt(msg);
+      setError('resume_url', { type: 'manual', message: msg });
+    };
+    reader.readAsDataURL(file);
+    return true;
+  };
+
   // Resume File Upload handler
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (file.size > 10 * 1024 * 1024) {
-      setSubmitError('File size exceeds 10MB limit. Please upload a smaller PDF or DOCX file.');
-      return;
+    const accepted = processResumeFile(file);
+    if (!accepted) {
+      e.target.value = '';
     }
-    setSubmitError(null);
+  };
 
-    setUploadedFileName(file.name);
-    setValue('resume_filename', file.name, { shouldValidate: true });
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Data = event.target?.result as string;
-      setValue('resume_url', base64Data, { shouldValidate: true });
-    };
-    reader.readAsDataURL(file);
+  const handleResumeDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingResume(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    processResumeFile(file);
   };
 
   const removeUploadedFile = () => {
     setUploadedFileName(null);
+    setResumeFilePrompt(null);
     setValue('resume_url', '', { shouldValidate: true });
     setValue('resume_filename', '', { shouldValidate: true });
   };
@@ -585,18 +636,17 @@ function ApplyFormContent() {
                             onBlur={() => {
                               field.onBlur();
                               const latestPhone = getValues('phone_number');
-                              if (latestPhone && latestPhone.replace(/\D/g, '').length >= 7) {
+                              if (latestPhone && validateStrictE164Phone(latestPhone).isValid) {
                                 void checkDuplicateIdentity({
                                   email: getValues('email'),
                                   phone_number: latestPhone,
                                 });
                               }
                             }}
-                            label="Phone Number (with Country Code & Flag)"
+                            label="Phone Number (E.164 International Format)"
                             required
                             defaultCountry="US"
                             error={fieldState.error?.message}
-                            placeholder="e.g. (555) 123-4567"
                           />
                         )}
                       />
@@ -606,22 +656,22 @@ function ApplyFormContent() {
                   {/* Resume Upload Dropzone */}
                   <div>
                     <label className="block font-mono text-xs uppercase font-bold text-[#111113] mb-1 flex items-center justify-between">
-                      <span>Upload Resume / Curriculum Vitae (PDF or DOCX) <span className="text-[#FF4D00]">*</span></span>
-                      <span className="text-[10px] text-[#FF4D00] font-bold uppercase">Max 10MB</span>
+                      <span>Upload Resume / Curriculum Vitae (PDF, DOC, or DOCX) <span className="text-[#FF4D00]">*</span></span>
+                      <span className="text-[10px] text-[#FF4D00] font-bold uppercase">Required • Max 10MB</span>
                     </label>
 
                     {uploadedFileName ? (
                       <div className="p-4 border-2 border-[#111113] bg-[#F8F7F4] flex items-center justify-between">
-                        <div className="flex items-center gap-3 font-mono">
+                        <div className="flex items-center gap-3 font-mono min-w-0">
                           <div className="w-10 h-10 border-2 border-[#111113] bg-[#111113] text-[#F8F7F4] flex items-center justify-center shrink-0">
                             <FileCheck className="w-5 h-5 text-[#FF4D00]" />
                           </div>
-                          <div>
-                            <span className="text-xs font-bold text-[#111113] block">
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-[#111113] block truncate">
                               {uploadedFileName}
                             </span>
-                            <span className="text-[10px] text-[#FF4D00] uppercase font-bold">
-                              Ready for submission
+                            <span className="text-[10px] text-emerald-700 uppercase font-bold">
+                              ✓ Validated &amp; Ready for submission
                             </span>
                           </div>
                         </div>
@@ -629,17 +679,36 @@ function ApplyFormContent() {
                         <button
                           type="button"
                           onClick={removeUploadedFile}
-                          className="p-1.5 border-2 border-[#111113] text-[#111113] hover:bg-[#111113] hover:text-[#F8F7F4] transition"
+                          className="p-1.5 border-2 border-[#111113] text-[#111113] hover:bg-[#111113] hover:text-[#F8F7F4] transition shrink-0"
                           title="Remove File"
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
                     ) : (
-                      <div className="relative border-2 border-dashed border-[#111113] hover:border-[#FF4D00] p-6 text-center cursor-pointer transition bg-[#F8F7F4] group">
+                      <div
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingResume(true);
+                        }}
+                        onDragLeave={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingResume(false);
+                        }}
+                        onDrop={handleResumeDrop}
+                        className={`relative border-2 border-dashed p-6 text-center cursor-pointer transition group ${
+                          resumeFilePrompt || errors.resume_url
+                            ? 'border-[#FF4D00] bg-rose-50/40'
+                            : isDraggingResume
+                            ? 'border-[#FF4D00] bg-orange-50'
+                            : 'border-[#111113] hover:border-[#FF4D00] bg-[#F8F7F4]'
+                        }`}
+                      >
                         <input
                           type="file"
-                          accept=".pdf,.doc,.docx"
+                          accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                           onChange={handleFileUpload}
                           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
@@ -651,13 +720,19 @@ function ApplyFormContent() {
                             Click to upload or drag &amp; drop your Resume
                           </span>
                           <span className="font-mono text-[10px] text-[#111113]/60 uppercase mt-0.5">
-                            PDF, DOC, or DOCX (up to 10MB)
+                            Mandatory: PDF, DOC, or DOCX only • Maximum 10MB
                           </span>
                         </div>
                       </div>
                     )}
-                    {errors.resume_url && (
-                      <p className="font-mono text-xs text-[#FF4D00] mt-1">{errors.resume_url.message}</p>
+                    {(resumeFilePrompt || errors.resume_url) && (
+                      <div
+                        role="alert"
+                        className="mt-2 p-3 border-2 border-rose-600 bg-rose-50 font-mono text-xs text-rose-900 flex items-start gap-2"
+                      >
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{resumeFilePrompt || errors.resume_url?.message}</span>
+                      </div>
                     )}
                   </div>
 
