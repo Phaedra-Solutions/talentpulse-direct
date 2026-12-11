@@ -13,10 +13,6 @@ export function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navLinks = [
-    { href: '/', label: 'Overview' },
-  ];
-
   const legalLinks = [
     { href: '/privacy', label: 'Privacy Policy' },
     { href: '/terms', label: 'Terms of Use' },
@@ -84,26 +80,6 @@ export function Navbar() {
             </span>
           </Link>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-8">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`font-mono uppercase text-xs tracking-[0.15em] transition-all py-1 border-b-2 min-h-[36px] inline-flex items-center ${
-                    isActive
-                      ? 'border-[#FF4D00] text-[#111113] font-bold'
-                      : 'border-transparent text-[#111113]/70 hover:text-[#111113] hover:border-[#111113]'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-
           {/* Right Action & Mobile Toggle */}
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Desktop CTAs (Hidden on mobile, available in mobile dropdown menu) */}
@@ -147,26 +123,7 @@ export function Navbar() {
         {mobileMenuOpen && (
           <div className="md:hidden border-t-2 border-[#111113] mt-3 pt-3 pb-2 space-y-3 bg-[#F8F7F4] animate-in slide-in-from-top-2 duration-150">
             <nav className="flex flex-col space-y-1 font-mono text-xs uppercase tracking-wider">
-              {navLinks.map((link) => {
-                const isActive = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`py-3 px-3 border border-[#111113]/20 flex items-center justify-between ${
-                      isActive
-                        ? 'bg-[#111113] text-white font-bold'
-                        : 'bg-white hover:bg-zinc-100 text-[#111113]'
-                    }`}
-                  >
-                    <span>{link.label}</span>
-                    {isActive && <span className="text-[#FF4D00] font-bold">●</span>}
-                  </Link>
-                );
-              })}
-
-              <div className="pt-2 grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <Link
                   href="/hire"
                   onClick={() => setMobileMenuOpen(false)}

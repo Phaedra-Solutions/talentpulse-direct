@@ -199,14 +199,14 @@ export default async function RoleDetailPage({
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               href={`/hire?role=${role.slug}`}
-              className="btn-brutalist bg-white text-[#111113] hover:bg-neutral-200 py-3.5 px-6 text-sm flex items-center gap-2 font-mono uppercase"
+              className="btn-brutalist bg-transparent text-white border-white hover:bg-white hover:text-[#111113] hover:border-white py-3.5 px-6 text-sm flex items-center gap-2 font-mono uppercase"
             >
               <span>Hire for this Role</span>
             </Link>
 
             <Link
               href={`/apply?role=${role.slug}`}
-              className="btn-brutalist btn-brutalist-primary py-3.5 px-6 text-sm flex items-center gap-2 font-mono uppercase"
+              className="btn-brutalist bg-[#FF4D00] text-white border-[#FF4D00] hover:bg-transparent hover:text-[#FF4D00] hover:border-[#FF4D00] py-3.5 px-6 text-sm flex items-center gap-2 font-mono uppercase"
             >
               <span>{isFromApply ? 'Interested / Select Role' : 'Apply for this Role'}</span>
               <ArrowRight className="w-4 h-4" />
